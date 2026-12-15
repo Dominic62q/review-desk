@@ -12,7 +12,8 @@ const reviewers = byRole('reviewer');
 const verifiers = byRole('verifier');
 const verifying = computed(() => verifiers.value.some((a) => a.state === 'run'));
 const working = computed(() => reviewers.value.filter((a) => a.state === 'run').length);
-const kept = computed(() => props.run.cands.filter((c) => c.status === 'confirmed').length);
+// Distinct bugs: a confirmed finding the verifier marked as the same bug as an earlier one isn't counted again.
+const kept = computed(() => props.run.cands.filter((c) => c.status === 'confirmed' && !c.sameAs).length);
 const droppedN = computed(() => props.run.cands.filter((c) => c.status === 'dropped').length);
 
 function result(a: Agent): { text: string; tone: '' | 'warn' | 'bad' | 'idle' } {
@@ -80,6 +81,7 @@ const candClass = (s: string) => (s === 'confirmed' ? 'keep' : s === 'dropped' ?
           <div class="cb">
             <b>{{ c.title }}</b>
             <small><span class="t mono">{{ c.status === 'waiting' && verifying ? 'Reopening ' : '' }}{{ c.file }}:{{ c.line }}</span><span>· from {{ c.lenses.join(', ') }}</span></small>
+            <div v-if="c.sameAs" class="why same">Same bug as #{{ c.sameAs }}, merged</div>
             <div v-if="c.reason && c.status !== 'waiting'" class="why">{{ c.reason }}</div>
           </div>
         </div>

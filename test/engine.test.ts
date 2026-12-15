@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findJson } from '../src/agents.ts';
 import { cleanDiff } from '../src/worktree.ts';
 import { SECRET_FILE } from '../src/config.ts';
-import { planReviewers, changedNames, isAuto } from '../src/review.ts';
+import { planReviewers, changedNames, isAuto, mergeDuplicates } from '../src/review.ts';
 
 const isF = (v: any): v is { findings: unknown[] } => v && Array.isArray(v.findings);
 
@@ -134,4 +134,18 @@ test('auto is off as soon as anything is picked by hand', () => {
 test('changedNames picks up added or changed functions, not common words', () => {
   const diff = ['+++ b/src/pay.js', '+export function roundTotal(x) {', '+  const value = 1;', '-const oldTax = 2;', '+  applyDiscount(cart) {', ' context line'].join('\n');
   assert.deepEqual(changedNames(diff).map((x) => x.name), ['roundTotal', 'oldTax', 'applyDiscount']);
+});
+
+const C = (id: number, file: string, status: 'confirmed' | 'dropped', sameAs?: number, severity: 'high' | 'medium' | 'low' = 'low') =>
+  ({ id, file, line: 5, status, sameAs, severity, title: 't' + id, what_goes_wrong: '', fix: '', reason: '', lenses: ['R' + id], snippet: '' });
+test('mergeDuplicates folds a confirmed duplicate into the earlier finding', () => {
+  const out = mergeDuplicates([C(1, 'a.vue', 'confirmed'), C(2, 'b.vue', 'confirmed', 1, 'medium'), C(3, 'c.vue', 'confirmed', 2), C(4, 'd.vue', 'dropped')]);
+  assert.deepEqual(out.map((c) => c.id), [1, 4]);
+  assert.deepEqual(out[0].also, [{ file: 'b.vue', line: 5 }, { file: 'c.vue', line: 5 }]);
+  assert.deepEqual(out[0].lenses, ['R1', 'R2', 'R3']);
+  assert.equal(out[0].severity, 'medium');
+});
+test('mergeDuplicates keeps a finding whose original was dropped, and ignores forward links', () => {
+  const out = mergeDuplicates([C(1, 'a.vue', 'dropped'), C(2, 'b.vue', 'confirmed', 1), C(3, 'c.vue', 'confirmed', 9)]);
+  assert.deepEqual(out.map((c) => c.id), [1, 2, 3]);
 });

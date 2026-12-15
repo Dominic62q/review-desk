@@ -27,7 +27,7 @@ const sevLabel = (s: Checked['severity']) => ({ high: 'High', medium: 'Medium', 
         <p>{{ c.what_goes_wrong }}</p>
         <p><em>Fix:</em> {{ c.fix }}</p>
         <p><em>Verifier:</em> {{ c.reason }}</p>
-        <div class="by"><span class="mono">{{ c.file }}:{{ c.line }}</span><span>Found by {{ c.lenses.join(', ') }}</span></div>
+        <div class="by"><span class="mono">{{ c.file }}:{{ c.line }}<template v-for="a in c.also ?? []" :key="a.file + a.line"> · {{ a.file }}:{{ a.line }}</template></span><span>Found by {{ c.lenses.join(', ') }}</span></div>
       </div>
     </div>
     <div v-if="report.unverified.length" class="failbox">{{ report.unverified.length }} {{ report.unverified.length === 1 ? 'finding was' : 'findings were' }} not verified (the verifier failed). They are in the Markdown report.</div>

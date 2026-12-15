@@ -8,7 +8,7 @@ export type Agent = {
   state: 'run' | 'done' | 'failed' | 'stopped'; note?: string;
   steps: Step[]; nSteps: number; t0: number; t1?: number;
 };
-export type Cand = Candidate & { status: 'waiting' | 'confirmed' | 'dropped' | 'unverified'; reason?: string };
+export type Cand = Candidate & { status: 'waiting' | 'confirmed' | 'dropped' | 'unverified'; reason?: string; sameAs?: number };
 export type Run = {
   id: string; status: Status; row?: ReviewRow;
   stages: Record<StageKey, '' | 'run' | 'done'>;
@@ -70,7 +70,7 @@ function apply(run: Run, { seq, ts, event: e }: Envelope) {
       break;
     case 'verdict': {
       const c = run.cands.find((x) => x.id === e.id);
-      if (c) Object.assign(c, { status: e.status, reason: e.reason });
+      if (c) Object.assign(c, { status: e.status, reason: e.reason, sameAs: e.sameAs });
       break;
     }
     case 'error':

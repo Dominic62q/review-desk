@@ -10,8 +10,27 @@ import { run } from './exec.ts';
 export type Severity = 'high' | 'medium' | 'low';
 export type Finding = { title: string; file: string; line: number; severity: Severity; what_goes_wrong: string; fix: string; focus?: string };
 export type Candidate = Finding & { id: number; lenses: string[]; snippet: string };
-export type Verdict = { id: number; verdict: 'confirmed' | 'dropped'; reason: string; severity?: Severity };
-export type Checked = Candidate & { status: 'confirmed' | 'dropped' | 'unverified'; reason: string };
+export type Verdict = { id: number; verdict: 'confirmed' | 'dropped'; reason: string; severity?: Severity; same_as?: number };
+export type Checked = Candidate & { status: 'confirmed' | 'dropped' | 'unverified'; reason: string; sameAs?: number; also?: { file: string; line: number }[] };
+
+// Fold confirmed findings the verifier marked "same bug as #N" into #N, which then lists every place.
+// Only points back to an earlier id, so there are no cycles. If #N wasn't confirmed, the finding stands alone.
+export function mergeDuplicates(checked: Checked[]): Checked[] {
+  const byId = new Map(checked.map((c) => [c.id, { ...c, also: [...(c.also ?? [])], lenses: [...c.lenses] }]));
+  const rootOf = (c: Checked): Checked => {
+    const p = c.sameAs != null && c.sameAs < c.id ? byId.get(c.sameAs) : undefined;
+    return p && p.status === 'confirmed' ? rootOf(p) : c;
+  };
+  const out: Checked[] = [];
+  for (const c of [...byId.values()].sort((a, b) => a.id - b.id)) {
+    const r = c.status === 'confirmed' ? rootOf(c) : c;
+    if (r === c) { out.push(c); continue; }
+    if (!(r.file === c.file && r.line === c.line) && !r.also!.some((x) => x.file === c.file && x.line === c.line)) r.also!.push({ file: c.file, line: c.line });
+    for (const l of c.lenses) if (!r.lenses.includes(l)) r.lenses.push(l);
+    if (SEVS.indexOf(c.severity) < SEVS.indexOf(r.severity)) r.severity = c.severity;
+  }
+  return out;
+}
 
 export type ReviewOptions = {
   focuses?: string[]; // lens keys; empty = all five (or only the custom focus, if one is given)
@@ -95,7 +114,7 @@ export type ReviewEvent =
   | { type: 'tokens'; agent: string; n: number }
   | { type: 'candidate'; candidate: Candidate }
   | { type: 'precheck-drop'; finding: Finding; lens: string; reason: string }
-  | { type: 'verdict'; id: number; status: Checked['status']; reason: string }
+  | { type: 'verdict'; id: number; status: Checked['status']; reason: string; sameAs?: number }
   | { type: 'done'; reportPath: string; confirmed: number; dropped: number }
   | { type: 'error'; message: string };
 
@@ -278,6 +297,9 @@ export async function reviewPR(
       const list = batch
         .map((c) => `#${c.id} [${c.severity}] ${c.title}\n   at ${c.file}:${c.line}\n   claim: ${c.what_goes_wrong}\n   proposed fix: ${c.fix}\n   code:\n${c.snippet}`)
         .join('\n\n');
+      const ids = new Set(batch.map((c) => c.id));
+      const before = candidates.filter((c) => !ids.has(c.id) && c.id < Math.max(...ids));
+      const earlier = before.length ? `\nFindings already reported by other reviewers (for spotting duplicates only, don't judge these):\n${before.map((c) => `#${c.id} ${c.title} (${c.file}:${c.line})`).join('\n')}\n` : '';
       const out = await agent(`verifier:${k}`, 'verifier', k > 1 ? `Verifier ${k}` : 'Verifier', verifierModel, `${ctx}
 
 You are the verifier. Other reviewers reported the possible bugs below. They are often wrong. For each one, open the cited code and everything it depends on (callers, data shapes, earlier guards), and decide:
@@ -287,15 +309,19 @@ Be strict. A finding you cannot prove from the code is dropped. You may lower or
 
 Possible bugs:
 ${list}
+${earlier}
+Two findings can describe the same bug from different places (for example code removed in one file and the screen it breaks in another). When a confirmed finding is the same bug as a lower-numbered one (listed above or in this batch), add "same_as" with that id. Only for the same root cause, not just a similar area.
 
-End with one \`\`\`json block: {"verdicts":[{"id":1,"verdict":"confirmed|dropped","reason":"one plain sentence citing file:line","severity":"high|medium|low"}]}
+End with one \`\`\`json block: {"verdicts":[{"id":1,"verdict":"confirmed|dropped","reason":"one plain sentence citing file:line","severity":"high|medium|low","same_as":null}]}
 Give a verdict for every id: ${batch.map((c) => c.id).join(', ')}.`, isVerdicts);
       for (const c of batch) {
         const v = out?.verdicts.find((x) => Number(x.id) === c.id);
         const status: Checked['status'] = !v ? 'unverified' : v.verdict === 'confirmed' ? 'confirmed' : 'dropped';
         const reason = v ? String(v.reason) : 'The verifier did not return a verdict, so this was not confirmed.';
-        checked.push({ ...c, severity: v && isSev(v.severity) ? v.severity : c.severity, status, reason });
-        emit({ type: 'verdict', id: c.id, status, reason });
+        const same = Number(v?.same_as);
+        const sameAs = status === 'confirmed' && Number.isInteger(same) && same > 0 && same < c.id && candidates.some((x) => x.id === same) ? same : undefined;
+        checked.push({ ...c, severity: v && isSev(v.severity) ? v.severity : c.severity, status, reason, ...(sameAs ? { sameAs } : {}) });
+        emit({ type: 'verdict', id: c.id, status, reason, ...(sameAs ? { sameAs } : {}) });
       }
     };
     // Pre-check (a real file:line), merge duplicates, then hand new ones to a verifier. One reviewer at a time.
@@ -353,9 +379,10 @@ ${FINDINGS_FORMAT}`, isFindings);
     checkStop();
     emit({ type: 'stage', stage: 'report', state: 'run' });
     const bySev = (a: Checked, b: Checked) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity) || a.id - b.id;
-    const confirmed = checked.filter((c) => c.status === 'confirmed').sort(bySev);
-    const dropped = checked.filter((c) => c.status === 'dropped').sort((a, b) => a.id - b.id);
-    const unverified = checked.filter((c) => c.status === 'unverified').sort(bySev);
+    const merged = mergeDuplicates(checked);
+    const confirmed = merged.filter((c) => c.status === 'confirmed').sort(bySev);
+    const dropped = merged.filter((c) => c.status === 'dropped').sort((a, b) => a.id - b.id);
+    const unverified = merged.filter((c) => c.status === 'unverified').sort(bySev);
     const counts = SEVS.map((s) => [s, confirmed.filter((c) => c.severity === s).length] as const).filter(([, k]) => k);
     const summary = confirmed.length
       ? `${confirmed.length} confirmed ${confirmed.length === 1 ? 'bug' : 'bugs'} (${counts.map(([s, k]) => `${k} ${s}`).join(', ')}). ${dropped.length} possible ${dropped.length === 1 ? 'issue was' : 'issues were'} dropped as false alarms.`
@@ -405,7 +432,7 @@ export function toMarkdown(r: Report): string {
   if (r.confirmed.length) {
     lines.push('## Confirmed bugs', '');
     for (const c of r.confirmed) {
-      lines.push(`### ${c.severity[0].toUpperCase() + c.severity.slice(1)}: ${c.title}`, `${loc(c)} · found by ${c.lenses.join(', ')}`, '', c.what_goes_wrong, '', `**Fix:** ${c.fix}`, '', `Verifier: ${c.reason}`, '');
+      lines.push(`### ${c.severity[0].toUpperCase() + c.severity.slice(1)}: ${c.title}`, `${loc(c)}${c.also?.length ? ' · also at ' + c.also.map((a) => `\`${a.file}:${a.line}\``).join(', ') : ''} · found by ${c.lenses.join(', ')}`, '', c.what_goes_wrong, '', `**Fix:** ${c.fix}`, '', `Verifier: ${c.reason}`, '');
     }
   }
   if (r.unverified.length) {
