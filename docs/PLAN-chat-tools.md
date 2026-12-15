@@ -34,7 +34,14 @@ your repos (worktrees)
 
 Explaining a finding, comparing two reviews, or reading code needs no special tool: the chat agent reads the reports and the code itself.
 
-"Spin 3 models on this PR" with DeepSeek only means 3 reviewers. A "compare" request means two `start_review` calls with different settings, then the chat compares the reports.
+## Model picker (a setting)
+
+- Settings lists every model your OpenCode account can use (read from OpenCode, so new models appear on their own). You pin the few you want.
+- Pinned models show up in two places: the chat's model menu, and the reviewer setup (which model each reviewer and the verifier use).
+- Defaults: DeepSeek V4.1 Flash, High for reviewers and Max for the verifier.
+- The chat can use pinned models by name: "review #144 with DeepSeek High and DeepSeek Max" sets the reviewers' models for that run. Only pinned models can be chosen this way.
+
+"Spin 3 models on this PR" means 3 reviewers, each on one of your pinned models. A "compare" request means two `start_review` calls with different settings, then the chat compares the reports.
 
 ## Doing things (fixes, commands)
 
@@ -50,7 +57,7 @@ The service tells the chat session ("Review of #144 finished: 5 confirmed bugs")
 
 ## Engine changes needed
 
-1. Review options: reviewer count, chosen focuses, custom focus text, effort levels.
+1. Review options: reviewer count, chosen focuses, custom focus text, and a model per reviewer and for the verifier (from the pinned list).
 2. A review registry: ids, status, and stopping one review without touching others.
 3. SQLite (built into Node 24) for reviews, findings and the event log, so a screen can replay a run.
 4. A limit on reviews running at once (start with 2) to stay inside the Go plan's limits.
