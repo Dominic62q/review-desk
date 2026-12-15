@@ -1,0 +1,13 @@
+{
+  "name": "review-desk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "On-demand multi-agent PR reviewer (DeepSeek via OpenCode). Phase 1: engine + CLI.",
+  "engines": { "node": ">=23.6" },
+  "scripts": {
+    "prs": "node src/cli.ts prs",
+    "review": "node src/cli.ts review",
+    "check": "node --test test/*.test.ts"
+  }
+}

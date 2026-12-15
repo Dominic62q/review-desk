@@ -1,0 +1,75 @@
+import { readFile } from 'node:fs/promises';
+import { stopAll } from './agents.ts';
+import { listPRs, listRepos, me } from './gh.ts';
+import { reviewPR, type ReviewEvent } from './review.ts';
+
+const [cmd, ...rest] = process.argv.slice(2);
+const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
+const t0 = Date.now();
+const clock = () => dim(`${String(Math.floor((Date.now() - t0) / 60000)).padStart(2, '0')}:${String(Math.floor(((Date.now() - t0) / 1000) % 60)).padStart(2, '0')}`);
+
+function usage(): never {
+  console.log(`review-desk (phase 1)
+
+  node src/cli.ts repos                      repos you can review
+  node src/cli.ts prs <owner/repo> [--all]   open PRs (mine and from others)
+  node src/cli.ts review <owner/repo> <pr>   run a full review and print the report`);
+  process.exit(1);
+}
+
+function print(e: ReviewEvent) {
+  const short = (id: string) => id.replace(/^lens:/, '').padEnd(12);
+  switch (e.type) {
+    case 'stage':
+      if (e.state === 'run') console.error(`${clock()} ── ${{ read: 'Reading the branch', review: 'Five reviewers', verify: 'Verifying', report: 'Writing the report' }[e.stage]}`);
+      break;
+    case 'agent':
+      console.error(`${clock()} ${short(e.id)} ${e.state === 'start' ? 'started' : e.state === 'done' ? 'done' : 'FAILED ' + (e.note ?? '')}`);
+      break;
+    case 'step':
+      console.error(`${clock()} ${dim(short(e.agent) + ' ' + e.tool + ' ' + e.detail)}`);
+      break;
+    case 'candidate':
+      console.error(`${clock()} candidate #${e.candidate.id}  ${e.candidate.title}  ${dim(e.candidate.file + ':' + e.candidate.line)}`);
+      break;
+    case 'precheck-drop':
+      console.error(`${clock()} ${dim('dropped before verify: ' + e.finding.title + ' — ' + e.reason)}`);
+      break;
+    case 'verdict':
+      console.error(`${clock()} #${e.id} ${e.status.toUpperCase()}  ${dim(e.reason)}`);
+      break;
+    case 'error':
+      console.error(`${clock()} ERROR ${e.message}`);
+      break;
+  }
+}
+
+let stopping = false;
+process.on('SIGINT', async () => {
+  if (stopping) process.exit(130);
+  stopping = true;
+  console.error('\nStopping: deleting agent sessions…');
+  await stopAll();
+  // reviewPR's finally removes the worktree once its agents exit
+  setTimeout(() => process.exit(130), 4000);
+});
+
+if (cmd === 'repos') {
+  for (const r of await listRepos()) console.log(r);
+} else if (cmd === 'prs') {
+  const repo = rest[0] ?? usage();
+  const [prs, login] = await Promise.all([listPRs(repo, rest.includes('--all') ? 'all' : 'open'), me()]);
+  if (!prs.length) console.log('No pull requests.');
+  for (const p of prs) {
+    const who = p.author.login.toLowerCase() === login.toLowerCase() ? 'mine' : `from ${p.author.login}`;
+    const asked = p.reviewRequests?.some((r) => r.login?.toLowerCase() === login.toLowerCase()) ? '  review requested' : '';
+    console.log(`#${String(p.number).padEnd(5)} ${p.state.padEnd(7)} ${p.title}\n       ${dim(`${p.headRefName} → ${p.baseRefName} · +${p.additions} −${p.deletions} · ${p.changedFiles} files · ${who}${p.isCrossRepository ? ' · fork' : ''}${asked}`)}`);
+  }
+} else if (cmd === 'review') {
+  const repo = rest[0] ?? usage();
+  const n = Number(rest[1]);
+  if (!Number.isInteger(n) || n <= 0) usage();
+  const { path } = await reviewPR(repo, n, print);
+  console.log('\n' + (await readFile(path, 'utf8')));
+  console.log(dim(`Saved: ${path}`));
+} else usage();
