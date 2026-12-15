@@ -2,7 +2,7 @@ import { reactive } from 'vue';
 import { api } from './api';
 import type { Candidate, Envelope, Report, ReviewEvent, ReviewRow, StageKey, Status } from './types';
 
-export type Step = { k: number; tool: string; detail: string };
+export type Step = { k: number | string; tool: string; detail: string; verb?: string; icon?: string; state?: 'run' | 'done' | 'warn' | 'err' };
 export type Agent = {
   id: string; role: string; title: string; model: string;
   state: 'run' | 'done' | 'failed' | 'stopped'; note?: string;

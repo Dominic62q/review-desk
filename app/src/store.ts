@@ -23,6 +23,7 @@ export const state = reactive({
   focuses: [] as Lens[],
   openCounts: {} as Record<string, number>,
   recent: JSON.parse(localStorage.getItem('rd.recent') ?? '[]') as string[],
+  screen: (localStorage.getItem('rd.screen') === 'chat' ? 'chat' : 'prs') as 'prs' | 'chat',
 });
 
 // The review that best describes a PR: one in progress, else the newest finished one, else the newest.
@@ -148,9 +149,14 @@ export function upsertReview(r: ReviewRow) {
 }
 
 // Status changes for every review, so list chips update live.
+export const statusListeners = new Set<(r: ReviewRow) => void>();
 export function followStatuses() {
   const es = new EventSource('/api/events');
-  es.addEventListener('status', (m) => upsertReview(JSON.parse((m as MessageEvent).data).event.review));
+  es.addEventListener('status', (m) => {
+    const r: ReviewRow = JSON.parse((m as MessageEvent).data).event.review;
+    upsertReview(r);
+    for (const f of statusListeners) f(r);
+  });
   es.onopen = () => (state.online = true);
   es.onerror = () => (state.online = false);
 }
@@ -167,4 +173,17 @@ export function refreshOnFocus() {
   };
   window.addEventListener('focus', maybe);
   document.addEventListener('visibilitychange', maybe);
+}
+
+export function setScreen(s: 'prs' | 'chat') {
+  state.screen = s;
+  localStorage.setItem('rd.screen', s);
+}
+// Jump from the chat to a PR in the PR desk.
+export async function openInDesk(repo: string, pr: number) {
+  setScreen('prs');
+  state.prState = 'all';
+  if (state.repo !== repo) await selectRepo(repo);
+  else await loadPRs();
+  state.selected = pr;
 }

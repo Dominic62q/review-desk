@@ -90,7 +90,7 @@ const candClass = (s: string) => (s === 'confirmed' ? 'keep' : s === 'dropped' ?
     <ReportView v-if="run.report" :report="run.report" />
     <div v-else-if="run.status === 'done'" class="rep"><div class="rep-h"><span class="a-ico"><Icon name="spin" /></span><b>Loading the report</b></div></div>
     <div v-else-if="run.status === 'failed'" class="failbox">The review failed: {{ run.error ?? 'unknown error' }}</div>
-    <div v-else-if="run.status === 'stopped'" class="clean" style="background: #151517; border-color: var(--line); color: var(--mut)"><span class="a-ico idle"><Icon name="stop" /></span><div><b>Stopped</b><small>The agents were stopped and cleaned up. Nothing was reported.</small></div></div>
+    <div v-else-if="run.status === 'stopped'" class="clean" style="background: var(--k151517); border-color: var(--line); color: var(--mut)"><span class="a-ico idle"><Icon name="stop" /></span><div><b>Stopped</b><small>The agents were stopped and cleaned up. Nothing was reported.</small></div></div>
     <div v-else-if="run.status === 'interrupted'" class="failbox">This review was cut short because the review service restarted. Start it again to get a report.</div>
   </div>
 </template>

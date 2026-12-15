@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import Icon from './Icon.vue';
-import type { Agent } from '../run';
+import type { Agent, Step } from '../run';
 import { fmtT, modelColor, modelName } from '../format';
 
 const props = defineProps<{ agent: Agent; now: number; live: boolean; result?: { text: string; tone: '' | 'warn' | 'bad' | 'idle' } }>();
@@ -21,8 +21,10 @@ const VERB: Record<string, [string, string]> = {
 };
 // Agents work in a temporary copy of the repo; show paths relative to it.
 const tidy = (d: string) => d.replace(/\/\S*?\/\.review-desk\/work\/[^/\s"]+\/?/g, '').replace(/ in $/, ' in the repo') || 'the repo';
-const stepText = (tool: string, raw: string) => {
-  const detail = tidy(raw);
+const stepText = (s: Step) => {
+  if (s.verb !== undefined) return { verb: s.verb, code: s.detail, plain: '', icon: s.icon ?? 'term' };
+  const tool = s.tool;
+  const detail = tidy(s.detail);
   const v = VERB[tool];
   return v ? { verb: v[0], code: tool === 'retry' ? '' : detail, plain: tool === 'retry' ? detail : '', icon: v[1] } : { verb: tool, code: detail, plain: '', icon: 'term' };
 };
@@ -51,10 +53,10 @@ const earlier = computed(() => props.agent.nSteps - props.agent.steps.length);
             v-for="(s, i) in agent.steps"
             :key="s.k"
             class="step"
-            :class="s.tool === 'retry' ? 'warn' : agent.state === 'run' && i === agent.steps.length - 1 ? 'run' : 'done'"
+            :class="s.state ?? (s.tool === 'retry' ? 'warn' : agent.state === 'run' && i === agent.steps.length - 1 ? 'run' : 'done')"
           >
-            <span class="sic"><Icon :name="stepText(s.tool, s.detail).icon" /></span>
-            <span class="t">{{ stepText(s.tool, s.detail).verb }} <code v-if="stepText(s.tool, s.detail).code">{{ stepText(s.tool, s.detail).code }}</code>{{ stepText(s.tool, s.detail).plain }}</span>
+            <span class="sic"><Icon :name="stepText(s).icon" /></span>
+            <span class="t">{{ stepText(s).verb }} <code v-if="stepText(s).code">{{ stepText(s).code }}</code>{{ stepText(s).plain }}</span>
             <span class="ok"><Icon name="check" /></span>
           </div>
         </TransitionGroup>

@@ -7,6 +7,7 @@ export type ReviewRow = {
   created: number; started: number | null; finished: number | null; error: string | null;
   confirmed: number | null; dropped: number | null; reportPath: string | null;
   headOid?: string | null; // the commit the review checked
+  chatSession?: string | null; // the chat that started it
 };
 export type PRSummary = {
   number: number; title: string; author: { login: string }; headRefName: string; headRefOid?: string; baseRefName: string;
