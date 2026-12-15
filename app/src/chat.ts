@@ -15,15 +15,23 @@ export type Msg =
 export type Ask = { id: string; sessionID: string; action: string; resources: string[]; save: string[]; toolId?: string; choices: Choice[]; sending?: boolean };
 export type Chat = {
   id: string; title: string; created: number; updated: number;
-  busy: boolean; busySince: number; model: string;
+  busy: boolean; busySince: number; model: string; pr?: string;
   msgs: Msg[]; loaded: boolean; loading: boolean; asks: Ask[]; error: string;
 };
 
 export const DEFAULT_MODEL = 'opencode-go/deepseek-v4.1-flash#high';
 
+function loadJson<T>(key: string, fallback: T): T {
+  try { return JSON.parse(localStorage.getItem(key) ?? '') || fallback; } catch { return fallback; }
+}
+const savePrSessions = (m: Record<string, string>) => localStorage.setItem('rd.prSessions', JSON.stringify(m));
+const savePrHistory = (m: Record<string, string[]>) => localStorage.setItem('rd.prHistory', JSON.stringify(m));
+
 export const chat = reactive({
   list: [] as Chat[], // newest first
   current: '', // '' = a new chat that hasn't been sent yet
+  prSessions: loadJson<Record<string, string>>('rd.prSessions', {}), // "owner/repo#1" -> active sessionId
+  prHistory: loadJson<Record<string, string[]>>('rd.prHistory', {}), // "owner/repo#1" -> all sessionIds
   online: false,
   listLoading: true,
   draftModel: localStorage.getItem('rd.chatModel') ?? DEFAULT_MODEL,
@@ -34,13 +42,38 @@ export const chat = reactive({
 });
 
 export const byId = (id: string) => chat.list.find((c) => c.id === id);
+export const prChats = (prKey: string): Chat[] => {
+  const ids = new Set(chat.prHistory[prKey] ?? []);
+  if (chat.prSessions[prKey]) ids.add(chat.prSessions[prKey]);
+  return chat.list.filter((c) => c.pr === prKey || ids.has(c.id));
+};
+export const prChat = (prKey: string) => {
+  const id = chat.prSessions[prKey];
+  if (id) return byId(id);
+  return undefined;
+};
+export function selectPrChat(prKey: string, id: string) {
+  chat.prSessions[prKey] = id;
+  savePrSessions(chat.prSessions);
+  const c = byId(id);
+  if (c && !c.loaded && !c.loading) void loadHistory(c);
+}
+export function ensurePrChat(prKey: string) {
+  const c = prChat(prKey);
+  if (c && !c.loaded && !c.loading) void loadHistory(c);
+}
+export function resetPrChat(prKey: string) {
+  delete chat.prSessions[prKey];
+  savePrSessions(chat.prSessions);
+}
 const isDesk = (s: any) => s?.agent === 'desk' && !s?.parentID;
 
 function newChat(s: any): Chat {
   return {
     id: s.id ?? s.sessionID, title: s.title ?? '', created: s.time?.created ?? Date.now(), updated: s.time?.updated ?? Date.now(),
     busy: !!s.time?.busy && (s.time.busy > (s.time.idle ?? 0)), busySince: s.time?.busy ?? 0,
-    model: modelKey(s.model) || '', msgs: [], loaded: false, loading: false, asks: [], error: '',
+    model: modelKey(s.model) || '', pr: typeof s.metadata?.pr === 'string' ? s.metadata.pr : undefined,
+    msgs: [], loaded: false, loading: false, asks: [], error: '',
   };
 }
 function sortList() {
@@ -338,8 +371,10 @@ export function openChat(id: string) {
 }
 export const startNewChat = () => (chat.current = '');
 
+export type SendOpts = { prKey?: string; sessionId?: string };
+
 // Returns false if nothing was sent, so the caller can give the text back.
-export async function send(text: string): Promise<boolean> {
+export async function send(text: string, opts?: SendOpts): Promise<boolean> {
   text = text.trim();
   if (!text || chat.sending) return false;
   chat.sending = true;
@@ -347,14 +382,21 @@ export async function send(text: string): Promise<boolean> {
   let created = '';
   let pending: Msg | null = null;
   let c: Chat | undefined;
+  const prKey = opts?.prKey;
   try {
     if (!chat.home) await loadChats();
     if (!chat.home) throw new Error('the chat server has not said where your home folder is yet');
-    c = byId(chat.current);
+    const targetId = opts?.sessionId ?? (prKey ? chat.prSessions[prKey] : chat.current);
+    c = targetId ? byId(targetId) : undefined;
     if (!c) {
       const s = (
         await oc('/api/session', {
-          json: { agent: 'desk', location: { directory: `${chat.home}/.review-desk` }, metadata: { reviewDesk: true }, model: parseModel(chat.draftModel) },
+          json: {
+            agent: 'desk',
+            location: { directory: `${chat.home}/.review-desk` },
+            metadata: prKey ? { reviewDesk: true, pr: prKey } : { reviewDesk: true },
+            model: parseModel(chat.draftModel),
+          },
         })
       ).data;
       created = s.id;
@@ -363,8 +405,18 @@ export async function send(text: string): Promise<boolean> {
         chat.list.unshift(newChat(s));
         c = chat.list[0];
       }
-      Object.assign(c, { loaded: true, model: chat.draftModel });
-      chat.current = c.id;
+      Object.assign(c, { loaded: true, model: chat.draftModel, pr: prKey || c.pr });
+      if (prKey) {
+        chat.prSessions[prKey] = c.id;
+        savePrSessions(chat.prSessions);
+        const hist = chat.prHistory[prKey] ?? [];
+        if (!hist.includes(c.id)) {
+          chat.prHistory[prKey] = [c.id, ...hist];
+          savePrHistory(chat.prHistory);
+        }
+      } else {
+        chat.current = c.id;
+      }
     }
     pending = { id: 'pending_' + Date.now(), role: 'user', text, time: Date.now(), pending: true };
     c.msgs.push(pending);
@@ -379,7 +431,12 @@ export async function send(text: string): Promise<boolean> {
     if (created) {
       await oc(`/api/session/${created}`, { method: 'DELETE' }).catch(() => {});
       chat.list = chat.list.filter((x) => x.id !== created);
-      chat.current = '';
+      if (prKey && chat.prSessions[prKey] === created) {
+        delete chat.prSessions[prKey];
+        savePrSessions(chat.prSessions);
+      } else if (chat.current === created) {
+        chat.current = '';
+      }
     }
     return false;
   } finally {
@@ -407,10 +464,10 @@ export async function reply(a: Ask, decision: Choice) {
   }
 }
 
-export async function setModel(key: string) {
+export async function setModel(key: string, sessionId?: string) {
   localStorage.setItem('rd.chatModel', key);
   chat.draftModel = key;
-  const c = byId(chat.current);
+  const c = byId(sessionId ?? chat.current);
   if (!c) return;
   const before = c.model;
   c.model = key;
@@ -427,6 +484,21 @@ export async function deleteChat(id: string) {
     await oc(`/api/session/${id}`, { method: 'DELETE' });
     chat.list = chat.list.filter((c) => c.id !== id);
     if (chat.current === id) chat.current = '';
+    for (const [k, v] of Object.entries(chat.prHistory)) {
+      if (v.includes(id)) {
+        chat.prHistory[k] = v.filter((x) => x !== id);
+        if (!chat.prHistory[k].length) delete chat.prHistory[k];
+        savePrHistory(chat.prHistory);
+      }
+    }
+    for (const [k, v] of Object.entries(chat.prSessions)) {
+      if (v === id) {
+        const next = prChats(k)[0];
+        if (next) chat.prSessions[k] = next.id;
+        else delete chat.prSessions[k];
+        savePrSessions(chat.prSessions);
+      }
+    }
   } catch (e: any) {
     chat.error = `Could not delete: ${e.message}`;
   }

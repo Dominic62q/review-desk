@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Icon from './Icon.vue';
 import { state } from '../store';
 import { modelColor, modelName } from '../format';
@@ -11,7 +11,6 @@ const emit = defineEmits<{ start: [ReviewOptions]; cancel: [] }>();
 const focuses = ref<string[]>(state.focuses.map((f) => f.key));
 const custom = ref('');
 const pinnedReviewers = computed(() => state.pinned);
-// Defaults come from the engine (src/config.ts MODELS) when they are pinned.
 const pickReviewer = (p: string[]) => (p.includes(state.defaults.reviewer) ? state.defaults.reviewer : p.find((m) => !/#max$/.test(m)) ?? p[0]);
 const pickVerifier = (p: string[]) => (p.includes(state.defaults.verifier) ? state.defaults.verifier : p.find((m) => /#max$/.test(m)) ?? p[p.length - 1] ?? '');
 const models = ref<string[]>([pickReviewer(state.pinned)].filter(Boolean) as string[]);
@@ -26,12 +25,11 @@ watch(
 );
 
 const naturalCount = computed(() => Math.max(1, focuses.value.length + (custom.value.trim() ? 1 : 0)));
-const count = ref<number | null>(null); // null = one per focus (or auto)
-// Auto mode: nothing picked by hand. Same rule as the engine (src/review.ts planReviewers).
+const count = ref<number | null>(null);
 const auto = computed(() => count.value == null && focuses.value.length === state.focuses.length && !custom.value.trim());
-// Rough starting point for the stepper only; the engine decides the real count from how much code the change reaches.
 const autoCount = computed(() => (props.files < 2 || props.lines <= 60 ? 1 : Math.min(6, Math.ceil(props.lines / 150))));
 const reviewers = computed(() => count.value ?? (auto.value ? autoCount.value : naturalCount.value));
+
 function backToAuto() {
   count.value = null;
   focuses.value = state.focuses.map((f) => f.key);
@@ -39,15 +37,15 @@ function backToAuto() {
 }
 const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 const canStart = computed(() => (focuses.value.length || custom.value.trim()) && models.value.length && verifier.value);
-const estimate = computed(() => (auto.value ? (props.lines <= 60 ? 'about 2–4 min' : 'about 3–6 min') : props.lines <= 600 ? 'about 3–8 min' : 'about 8–20 min'));
-const countNote = computed(() =>
+const estimate = computed(() => (auto.value ? (props.lines <= 60 ? '2–4 min' : '3–6 min') : props.lines <= 600 ? '3–8 min' : '8–20 min'));
+const sizingNote = computed(() =>
   auto.value
-    ? 'Sized to the change: more reviewers when it touches more code, connected files kept together'
+    ? `Auto-sized to ${props.files} ${props.files === 1 ? 'file' : 'files'}`
     : reviewers.value < naturalCount.value
-    ? `keeps the ${reviewers.value} most useful ${reviewers.value === 1 ? 'focus' : 'focuses'}`
-    : reviewers.value > naturalCount.value
-      ? 'repeats focuses, spread over your models'
-      : 'one per focus',
+      ? `Top ${reviewers.value} ${reviewers.value === 1 ? 'focus' : 'focuses'}`
+      : reviewers.value > naturalCount.value
+        ? 'Repeats focuses across models'
+        : 'One per focus',
 );
 
 function start() {
@@ -58,52 +56,107 @@ function start() {
   if (count.value != null) o.reviewers = count.value;
   emit('start', o);
 }
+
+const root = ref<HTMLElement | null>(null);
+function onKey(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && root.value?.offsetParent && canStart.value && !props.busy) {
+    e.preventDefault();
+    start();
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-  <div class="empty">
+  <div ref="root" class="empty">
     <div class="big"><Icon name="pr" /></div>
     <b>{{ again ? 'Review again' : 'Not reviewed yet' }}</b>
-    <p>Reviewers read the change and the code it touches. A verifier reopens each finding as soon as it comes in and drops anything it can't confirm.</p>
-    <div class="cfg">
-      <div class="row">
-        <label>Focus</label>
-        <div class="opts">
-          <button v-for="f in state.focuses" :key="f.key" type="button" class="lens" :class="{ on: focuses.includes(f.key) }" :title="f.focus" @click="focuses = toggle(focuses, f.key)"><i />{{ f.title }}</button>
+    <p>Parallel read-only reviewers inspect the change and its callers. A separate verifier confirms every finding before reporting.</p>
+
+    <div class="cfg-card">
+      <!-- 1. Sizing & reviewers -->
+      <div class="cfg-sec inline">
+        <div class="cfg-meta">
+          <span class="cfg-lbl">Reviewers</span>
+          <span class="cfg-sub">{{ sizingNote }}</span>
         </div>
-      </div>
-      <div class="row">
-        <label>Also look at</label>
-        <input v-model="custom" class="custom" maxlength="500" placeholder="Optional, e.g. the refund flow" />
-      </div>
-      <div class="row">
-        <label>Reviewers</label>
-        <div class="opts" style="align-items: center">
+        <div class="cfg-ctrl">
+          <button v-if="!auto" type="button" class="cfg-reset" @click="backToAuto">Auto</button>
           <span class="stepper">
             <button type="button" aria-label="Fewer" @click="count = Math.max(1, reviewers - 1)"><Icon name="minus" /></button>
             <b>{{ auto ? 'Auto' : reviewers }}</b>
             <button type="button" aria-label="More" @click="count = Math.min(8, reviewers + 1)"><Icon name="plus" /></button>
           </span>
-          <span class="hint">{{ countNote }}</span>
-          <button v-if="!auto" type="button" class="auto-b" @click="backToAuto">Back to auto</button>
         </div>
       </div>
-      <div class="row">
-        <label>Models</label>
-        <div class="opts">
-          <button v-for="m in pinnedReviewers" :key="m" type="button" class="lens" :class="{ on: models.includes(m) }" :style="{ '--c': modelColor(m) }" @click="models = toggle(models, m)"><i />{{ modelName(m) }}</button>
+
+      <!-- 2. Focus lenses + custom prompt -->
+      <div class="cfg-sec">
+        <div class="cfg-top">
+          <span class="cfg-lbl">Focus</span>
+          <span class="cfg-sub">{{ focuses.length }} of {{ state.focuses.length }} selected</span>
+        </div>
+        <div class="lens-grid">
+          <button
+            v-for="f in state.focuses"
+            :key="f.key"
+            type="button"
+            class="tile"
+            :class="{ on: focuses.includes(f.key) }"
+            :title="f.focus"
+            @click="focuses = toggle(focuses, f.key)"
+          >
+            <i /><span>{{ f.title }}</span>
+          </button>
+        </div>
+        <input v-model="custom" class="cfg-input" maxlength="500" placeholder="Also look at… (optional, e.g. the refund flow)" />
+      </div>
+
+      <!-- 3. Reviewer models (uniform 2-col grid) -->
+      <div class="cfg-sec">
+        <div class="cfg-top">
+          <span class="cfg-lbl">Reviewer models</span>
+          <span class="cfg-sub">{{ models.length }} active</span>
+        </div>
+        <div class="model-grid">
+          <button
+            v-for="m in pinnedReviewers"
+            :key="m"
+            type="button"
+            class="mtile"
+            :class="{ on: models.includes(m) }"
+            :style="{ '--c': modelColor(m) }"
+            @click="models = toggle(models, m)"
+          >
+            <i />
+            <span>{{ modelName(m) }}</span>
+            <Icon v-if="models.includes(m)" name="check" />
+          </button>
         </div>
       </div>
-      <div class="row">
-        <label>Verifier</label>
-        <select v-model="verifier"><option v-for="m in state.pinned" :key="m" :value="m">{{ modelName(m) }}</option></select>
+
+      <!-- 4. Verifier -->
+      <div class="cfg-sec inline">
+        <div class="cfg-meta">
+          <span class="cfg-lbl">Verifier</span>
+          <span class="cfg-sub">Re-checks every finding</span>
+        </div>
+        <div class="ver-sel">
+          <i :style="{ background: modelColor(verifier) }" />
+          <select v-model="verifier">
+            <option v-for="m in state.pinned" :key="m" :value="m">{{ modelName(m) }}</option>
+          </select>
+          <Icon name="down" />
+        </div>
       </div>
     </div>
-    <div style="display: flex; gap: 8px">
-      <button v-if="again" class="btn ghost" type="button" @click="emit('cancel')">Back to the report</button>
-      <button class="btn" type="button" :disabled="!canStart || busy" @click="start">Start review</button>
+
+    <div class="start-acts">
+      <button v-if="again" class="btn ghost" type="button" @click="emit('cancel')">Back to report</button>
+      <button class="btn" type="button" :disabled="!canStart || busy" @click="start">Start review<kbd class="kbd btn-kbd">⌘↵</kbd></button>
     </div>
     <span v-if="error" class="err">{{ error }}</span>
-    <small>Read-only · runs in a separate worktree · {{ estimate }}<br />The PR's code is never run. Nothing is posted.</small>
+    <small>Read-only · throwaway worktree · ~{{ estimate }} · nothing is posted</small>
   </div>
 </template>

@@ -1,20 +1,36 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Icon from './Icon.vue';
 import ChatThread from './ChatThread.vue';
 import RunPanel from './RunPanel.vue';
 import Resizer from './Resizer.vue';
 import { byId, chat, deleteChat, openChat, startNewChat } from '../chat';
 import { modelName } from '../format';
+import { state } from '../store';
 import { useNow } from '../ui';
 
 const now = useNow();
 const filter = ref('');
+const panelOpen = ref(localStorage.getItem('rd.chatPanel') !== '0');
+const threadRef = ref<InstanceType<typeof ChatThread> | null>(null);
+
+function togglePanel() {
+  panelOpen.value = !panelOpen.value;
+  localStorage.setItem('rd.chatPanel', panelOpen.value ? '1' : '0');
+}
+
+function newChat() {
+  startNewChat();
+  threadRef.value?.focusComposer();
+}
+
 const shown = computed(() => {
   const f = filter.value.trim().toLowerCase();
   return chat.list.filter((c) => !f || (c.title || 'New chat').toLowerCase().includes(f));
 });
 const current = computed(() => byId(chat.current));
+const panelActive = computed(() => !!current.value?.busy || chat.reviews.some((r) => r.chatSession === current.value?.id && (r.status === 'running' || r.status === 'queued')));
+
 const short = (ms: number) => {
   const s = (now.value - ms) / 1000;
   if (s < 60) return 'now';
@@ -33,12 +49,24 @@ function del(id: string) {
   confirming.value = id;
   setTimeout(() => confirming.value === id && (confirming.value = ''), 3000);
 }
+
+function onKey(e: KeyboardEvent) {
+  if (state.screen !== 'chat') return;
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') {
+    e.preventDefault();
+    newChat();
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <template>
-  <div class="chatv">
+  <div class="chatv" :class="{ collapsed: !panelOpen }">
     <aside class="cv-side">
-      <button type="button" class="cv-new" :class="{ on: !chat.current }" @click="startNewChat()"><Icon name="compose" />New chat</button>
+      <button type="button" class="cv-new" :class="{ on: !chat.current }" @click="newChat">
+        <Icon name="compose" /><span>New chat</span><kbd class="kbd">⌘N</kbd>
+      </button>
       <input v-if="chat.list.length > 6" v-model="filter" class="pfilter" placeholder="Search chats" />
       <div class="sec">Recent</div>
       <div class="cv-list">
@@ -48,7 +76,7 @@ function del(id: string) {
           v-for="c in shown"
           :key="c.id"
           class="sess"
-          :class="{ on: c.id === chat.current }"
+          :class="{ on: c.id === chat.current, confirming: confirming === c.id }"
           role="button"
           tabindex="0"
           @click="openChat(c.id)"
@@ -70,9 +98,9 @@ function del(id: string) {
       </div>
       <div v-if="!chat.online" class="cv-off"><i />Chat server offline. Retrying…</div>
     </aside>
-    <ChatThread :chat="current" />
-    <RunPanel :chat="current" />
-    <Resizer name="csess" label="Resize the chat list" :min="190" :max="380" :initial="250" class="gap" style="left: calc(6px + var(--w-csess) - 1px)" />
-    <Resizer name="cpanel" label="Resize the run panel" side="left" :min="340" :max="680" :initial="440" class="gap" style="right: calc(6px + var(--w-cpanel) - 1px)" />
+    <ChatThread ref="threadRef" :chat="current" :panel-open="panelOpen" :panel-active="panelActive" @toggle-panel="togglePanel" />
+    <RunPanel v-show="panelOpen" :chat="current" />
+    <Resizer name="csess" label="Resize the chat list" :min="190" :max="380" :initial="250" style="left: calc(var(--w-csess) - 4px)" />
+    <Resizer v-show="panelOpen" name="cpanel" label="Resize the run panel" side="left" :min="320" :max="640" :initial="400" style="right: calc(var(--w-cpanel) - 4px)" />
   </div>
 </template>

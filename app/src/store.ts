@@ -25,6 +25,7 @@ export const state = reactive({
   openCounts: {} as Record<string, number>,
   recent: JSON.parse(localStorage.getItem('rd.recent') ?? '[]') as string[],
   screen: (localStorage.getItem('rd.screen') === 'chat' ? 'chat' : 'prs') as 'prs' | 'chat',
+  agentOpen: false,
 });
 
 // The review that best describes a PR: one in progress, else the newest finished one, else the newest.
@@ -94,6 +95,7 @@ export async function selectRepo(repo: string) {
   state.recent = [repo, ...state.recent.filter((r) => r !== repo)].slice(0, 8);
   localStorage.setItem('rd.recent', JSON.stringify(state.recent));
   state.view = '';
+  state.agentOpen = false;
   await loadPRs();
 }
 
@@ -180,6 +182,9 @@ export function refreshOnFocus() {
 export function setScreen(s: 'prs' | 'chat') {
   state.screen = s;
   localStorage.setItem('rd.screen', s);
+}
+export function setAgentOpen(v: boolean) {
+  state.agentOpen = v;
 }
 // Jump from the chat to a PR in the PR desk.
 export async function openInDesk(repo: string, pr: number) {

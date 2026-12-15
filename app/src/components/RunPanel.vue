@@ -153,40 +153,38 @@ const label = (r: ReviewRow) => `${r.repo.split('/')[1]}#${r.pr}`;
       <button type="button" class="tab" :class="{ on: tab === 'reviews' }" @click="tab = 'reviews'">Reviews<span v-if="reviews.length" class="n">{{ reviews.length }}</span><i class="ldot" :class="{ on: reviewing }" /></button>
     </div>
 
-    <div v-show="tab === 'run'" class="pbody">
-      <div class="card" :class="{ animate: live }">
-        <div class="c-head">
-          <div class="c-ico"><Icon name="run" /></div>
-          <div class="c-tt"><b>Agent run</b><span>{{ sub }}</span></div>
-          <div class="pill" :data-tone="pill.tone"><i class="dot" /><Transition name="chipswap" mode="out-in"><span :key="pill.text">{{ pill.text }}</span></Transition></div>
-        </div>
-        <div class="c-body">
-          <div v-if="!turn" class="c-empty">Each reply shows up here as it runs: the steps the agent takes, the reviews it starts, and the answer.</div>
-          <template v-else>
-            <div :key="turn.user.id" class="task"><i /><span>{{ turn.user.text }}</span></div>
-            <AgentRow v-if="agent" :key="'a' + turn.user.id" :agent="agent" :now="now" :live="live" :result="result">
-              <div v-if="kids.length" class="kids">
-                <div v-for="k in kids" :key="k.tool.id" class="kid">
-                  <button type="button" class="kid-rv" @click="showReview(k.review?.id)">
-                    <span class="a-ico" :class="{ idle: !k.review }"><Icon :name="k.review && (k.review.status === 'running' || k.review.status === 'queued') ? 'spin' : 'eye'" /></span>
-                    <span class="a-tt"><b>Review of {{ k.review ? label(k.review) : describe(k.tool).detail }}</b><span class="a-sub">Runs in the background · open to watch</span></span>
-                    <StatusChip v-if="k.review" :review="k.review" />
-                  </button>
-                </div>
+    <div v-show="tab === 'run'" class="pbody flat" :class="{ animate: live }">
+      <div class="c-head">
+        <div class="c-ico"><Icon name="run" /></div>
+        <div class="c-tt"><b>Agent run</b><span>{{ sub }}</span></div>
+        <div class="pill" :data-tone="pill.tone"><i class="dot" /><Transition name="chipswap" mode="out-in"><span :key="pill.text">{{ pill.text }}</span></Transition></div>
+      </div>
+      <div class="c-body">
+        <div v-if="!turn" class="c-empty">Each reply shows up here as it runs: the steps the agent takes, the reviews it starts, and the answer.</div>
+        <template v-else>
+          <div :key="turn.user.id" class="task"><i /><span>{{ turn.user.text }}</span></div>
+          <AgentRow v-if="agent" :key="'a' + turn.user.id" :agent="agent" :now="now" :live="live" :result="result">
+            <div v-if="kids.length" class="kids">
+              <div v-for="k in kids" :key="k.tool.id" class="kid">
+                <button type="button" class="kid-rv" @click="showReview(k.review?.id)">
+                  <span class="a-ico" :class="{ idle: !k.review }"><Icon :name="k.review && (k.review.status === 'running' || k.review.status === 'queued') ? 'spin' : 'eye'" /></span>
+                  <span class="a-tt"><b>Review of {{ k.review ? label(k.review) : describe(k.tool).detail }}</b><span class="a-sub">Runs in the background · open to watch</span></span>
+                  <StatusChip v-if="k.review" :review="k.review" />
+                </button>
               </div>
-            </AgentRow>
-            <div v-if="turn.answer" :key="'w' + turn.user.id" class="ans">
-              <span class="a-ico" :class="{ ok: !turn.writing }"><Icon :name="turn.writing ? 'spin' : 'check'" /></span>
-              <span>{{ turn.writing ? 'Writing the answer…' : 'Answered in the chat' }}</span>
             </div>
-          </template>
-        </div>
-        <div class="c-foot">
-          <div class="m"><span>Time</span><b>{{ metrics.time }}</b></div>
-          <div class="m"><span>Tools</span><b>{{ metrics.tools }}</b></div>
-          <div class="m"><span>Tokens</span><b>{{ metrics.tokens }}</b></div>
-          <button v-if="props.chat?.busy" type="button" class="btn ghost" @click="stop(props.chat!.id)">Stop</button>
-        </div>
+          </AgentRow>
+          <div v-if="turn.answer" :key="'w' + turn.user.id" class="ans">
+            <span class="a-ico" :class="{ ok: !turn.writing }"><Icon :name="turn.writing ? 'spin' : 'check'" /></span>
+            <span>{{ turn.writing ? 'Writing the answer…' : 'Answered in the chat' }}</span>
+          </div>
+        </template>
+      </div>
+      <div class="c-foot">
+        <div class="m"><span>Time</span><b>{{ metrics.time }}</b></div>
+        <div class="m"><span>Tools</span><b>{{ metrics.tools }}</b></div>
+        <div class="m"><span>Tokens</span><b>{{ metrics.tokens }}</b></div>
+        <button v-if="props.chat?.busy" type="button" class="btn ghost" @click="stop(props.chat!.id)">Stop</button>
       </div>
     </div>
 

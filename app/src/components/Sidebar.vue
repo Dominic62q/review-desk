@@ -12,7 +12,10 @@ const projects = computed(() => {
   const order = [...state.recent.filter((r) => state.repos.includes(r)), ...state.repos.filter((r) => !state.recent.includes(r))];
   return order.filter((r) => !f || r.toLowerCase().includes(f));
 });
-const setView = (v: View) => (state.view = state.view === v ? '' : v);
+const setView = (v: View) => {
+  state.view = state.view === v ? '' : v;
+  state.agentOpen = false;
+};
 const name = (r: string) => r.split('/')[1];
 // Owner is only shown when two projects have the same name.
 const shared = computed(() => {

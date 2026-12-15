@@ -33,4 +33,7 @@ export const ICONS: Record<string, string> = {
   moon: ln('<path d="M13 9.6A5.3 5.3 0 016.4 3a5.3 5.3 0 106.6 6.6z"/>'),
   auto: ln('<circle cx="8" cy="8" r="5.6"/><path d="M8 2.4v11.2A5.6 5.6 0 008 2.4z" fill="currentColor" stroke="none"/>'),
   pin: ln('<path d="M6 2.5h4l-.5 4 2.5 2.5H4l2.5-2.5zM8 9v4.5"/>'),
+  copy: ln('<rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5"/><path d="M3.5 10.5H3a1 1 0 01-1-1V3a1 1 0 011-1h6.5a1 1 0 011 1v.5"/>'),
+  panel: ln('<rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8"/><path d="M9.8 2.8v10.4"/>'),
+  history: ln('<circle cx="8" cy="8" r="5.6"/><path d="M8 4.8v3.4l2.2 1.3"/>'),
 };

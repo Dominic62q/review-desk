@@ -1,17 +1,58 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import Icon from './Icon.vue';
 import RunTree from './RunTree.vue';
 import StartPanel from './StartPanel.vue';
 import PostPanel from './PostPanel.vue';
+import ChatThread, { type FindingChip } from './ChatThread.vue';
+import Resizer from './Resizer.vue';
 import { api } from '../api';
+import { ensurePrChat, prChat, prChats, resetPrChat, selectPrChat } from '../chat';
 import { isFinal, markdownFor, openRun, type Run } from '../run';
-import { bestReview, isOutdated, reviewsFor, state, upsertReview } from '../store';
+import { bestReview, isOutdated, reviewsFor, setAgentOpen, state, upsertReview } from '../store';
 import { ago, clock, colorFor, fmtT, initials } from '../format';
 import { say, useNow } from '../ui';
-import type { PRSummary, ReviewOptions, ReviewRow } from '../types';
+import type { Checked, PRSummary, ReviewOptions, ReviewRow } from '../types';
 
-const props = defineProps<{ pr: PRSummary; repo: string; active: boolean }>();
+const props = defineProps<{ pr: PRSummary; repo: string; active: boolean; listHidden?: boolean }>();
+const emit = defineEmits<{ showList: [] }>();
+
+const prKey = computed(() => `${props.repo}#${props.pr.number}`);
+const agentChat = computed(() => prChat(prKey.value));
+const agentHistory = computed(() => prChats(prKey.value));
+const agentNeeds = computed(() => !!agentChat.value && (agentChat.value.busy || agentChat.value.asks.length > 0));
+const agentRef = ref<InstanceType<typeof ChatThread> | null>(null);
+const findingChip = ref<FindingChip | null>(null);
+watch(
+  () => [props.active, state.agentOpen, prKey.value] as const,
+  ([act, open, key]) => {
+    if (act && open) {
+      ensurePrChat(key);
+      agentRef.value?.focusComposer();
+    }
+  },
+  { immediate: true },
+);
+const prContext = computed(() => `${props.repo}#${props.pr.number} (${props.pr.headRefName} → ${props.pr.baseRefName})${row.value ? ` · review ${row.value.id}` : ''}`);
+const agentSuggestions = computed(() =>
+  run.value?.status === 'done'
+    ? ['Summarise the confirmed bugs', 'Which finding is highest risk?', 'Check if any dropped findings are real', 'Draft a concise PR review comment']
+    : [`What does PR #${props.pr.number} change?`, `Start a review on ${props.repo}#${props.pr.number}`, 'Which files carry the highest risk here?', 'Check callers of the changed functions'],
+);
+function onAskFinding(f: Checked, mode: 'ask' | 'fix') {
+  const base = f.file.split('/').pop() ?? f.file;
+  findingChip.value = {
+    label: `${base}:${f.line}`,
+    context: `${f.file}:${f.line} — ${f.title}`,
+    draft: mode === 'fix' ? `Fix the bug at ${f.file}:${f.line} on a new fix branch and explain what you changed.` : '',
+  };
+  setAgentOpen(true);
+  agentRef.value?.focusComposer();
+}
+function onNewAgentThread() {
+  resetPrChat(prKey.value);
+  agentRef.value?.focusComposer();
+}
 const now = useNow();
 const reviews = computed(() => reviewsFor(props.pr.number));
 const chosen = ref<string>('');
@@ -137,12 +178,39 @@ const tone = (r: ReviewRow) => (r.status === 'running' || r.status === 'queued' 
 const label = (r: ReviewRow) =>
   r.status === 'done' ? `${r.confirmed ? `${r.confirmed} ${r.confirmed === 1 ? 'bug' : 'bugs'}` : 'Clean'}` : r.status === 'running' ? 'Running' : r.status === 'queued' ? 'Waiting' : r.status[0].toUpperCase() + r.status.slice(1);
 const url = computed(() => `https://github.com/${props.repo}/pull/${props.pr.number}`);
+
+function onKey(e: KeyboardEvent) {
+  if (!props.active || state.screen !== 'prs') return;
+  const el = e.target as HTMLElement | null;
+  const editing = !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
+  if (e.key === 'Escape' && !editing) {
+    if (postOpen.value) { postOpen.value = false; e.preventDefault(); }
+    else if (newReview.value && run.value) { newReview.value = false; e.preventDefault(); }
+    return;
+  }
+  if (!editing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === 'n' && !showStart.value) {
+    e.preventDefault();
+    postOpen.value = false;
+    newReview.value = true;
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <template>
   <div class="pane">
-    <div class="d-head">
-      <div class="d-title"><span>#{{ pr.number }}</span><b>{{ pr.title }}</b><a :href="url" target="_blank" rel="noopener noreferrer" title="Open on GitHub"><Icon name="ext" /></a></div>
+    <div class="pane-main">
+      <div class="d-head">
+        <div class="d-title">
+          <button v-if="listHidden" type="button" class="prs-back" title="Show pull request list" @click="emit('showList')">← PRs</button>
+          <span>#{{ pr.number }}</span>
+          <b>{{ pr.title }}</b>
+          <button type="button" class="ask-btn" :class="{ on: state.agentOpen }" title="Ask PR agent (⌘L)" @click="setAgentOpen(!state.agentOpen)">
+            <Icon name="chat" /><span>Agent</span><i v-if="agentNeeds" class="adot" />
+          </button>
+          <a :href="url" target="_blank" rel="noopener noreferrer" title="Open on GitHub"><Icon name="ext" /></a>
+        </div>
       <div class="d-meta">
         <span class="av" :style="{ background: colorFor(pr.author.login) }">{{ initials(pr.author.login) }}</span>{{ pr.author.login }}{{ pr.author.login.toLowerCase() === state.me.toLowerCase() ? ' (you)' : '' }} wants to merge
         <span class="br"><Icon name="branch" /><span class="bt">{{ pr.headRefName }}</span></span><span class="arrow">→</span><span class="br base"><Icon name="branch" />{{ pr.baseRefName }}</span>
@@ -160,25 +228,44 @@ const url = computed(() => `https://github.com/${props.repo}/pull/${props.pr.num
         <button class="btn" type="button" @click="newReview = true">Review the new commits</button>
       </div>
     </div>
-    <div v-if="!showStart" class="stages">
+    <div v-if="!showStart && !postOpen && running" class="stages">
       <div v-for="[k, t] in STAGES" :key="k" class="stg" :data-s="run?.stages[k]"><div class="tr"><i /></div><span>{{ stageLabel(k, t) }}</span></div>
     </div>
     <div ref="scroller" class="d-scroll">
       <StartPanel v-if="showStart" :lines="pr.additions + pr.deletions" :files="pr.changedFiles" :again="!!run" :busy="busy" :error="startError" @start="start" @cancel="newReview = false" />
       <PostPanel v-else-if="postOpen && row" :review="row" :repo="repo" :pr="pr.number" @close="postOpen = false" />
-      <RunTree v-else-if="run" :run="run" :pr="pr.number" :now="now" :scroller="scroller" />
-    </div>
-    <div v-if="metrics" class="d-foot">
-      <div class="m"><span>Time</span><b>{{ metrics.time }}</b></div>
-      <div class="m"><span>Agents</span><b>{{ metrics.agents }}</b></div>
-      <div class="m"><span>Tool calls</span><b>{{ metrics.tools }}</b></div>
-      <div class="m"><span>Findings</span><b>{{ metrics.finds }}</b></div>
-      <div class="acts">
-        <button v-if="running" class="btn ghost" type="button" @click="stop">Stop</button>
-        <button class="btn ghost" type="button" :disabled="run?.status !== 'done'" @click="copy">Copy report</button>
-        <button v-if="row?.postedUrl && !postOpen" class="btn ghost" type="button" @click="postOpen = true"><Icon name="check" />Posted</button>
-        <button v-else class="btn" type="button" :disabled="run?.status !== 'done' || !row?.confirmed || postOpen" :title="row?.confirmed ? '' : 'Nothing confirmed to post'" @click="postOpen = true">Post to GitHub…</button>
+        <RunTree v-else-if="run" :run="run" :pr="pr.number" :now="now" :scroller="scroller" @ask-finding="onAskFinding" />
+      </div>
+      <div v-if="metrics" class="d-foot">
+        <div class="m"><span>Time</span><b>{{ metrics.time }}</b></div>
+        <div class="m"><span>Agents</span><b>{{ metrics.agents }}</b></div>
+        <div class="m"><span>Tool calls</span><b>{{ metrics.tools }}</b></div>
+        <div class="m"><span>Findings</span><b>{{ metrics.finds }}</b></div>
+        <div class="acts">
+          <button v-if="running" class="btn ghost" type="button" @click="stop">Stop</button>
+          <button class="btn ghost" type="button" :disabled="run?.status !== 'done'" @click="copy">Copy report</button>
+          <button v-if="row?.postedUrl && !postOpen" class="btn ghost" type="button" @click="postOpen = true"><Icon name="check" />Posted</button>
+          <button v-else class="btn" type="button" :disabled="run?.status !== 'done' || !row?.confirmed || postOpen" :title="row?.confirmed ? '' : 'Nothing confirmed to post'" @click="postOpen = true">Post to GitHub…</button>
+        </div>
       </div>
     </div>
+    <aside v-if="state.agentOpen" class="pr-agent">
+      <Resizer name="pragent" label="Resize the PR agent" side="left" :min="320" :max="600" :initial="390" style="left: -4px" />
+      <ChatThread
+        ref="agentRef"
+        embedded
+        :chat="agentChat"
+        :pr-key="prKey"
+        :pr-label="`#${pr.number}`"
+        :pr-context="prContext"
+        :pr-history="agentHistory"
+        :suggested-prompts="agentSuggestions"
+        :finding-chip="findingChip"
+        @close="setAgentOpen(false)"
+        @new-thread="onNewAgentThread"
+        @select-thread="(id) => selectPrChat(prKey, id)"
+        @clear-chip="findingChip = null"
+      />
+    </aside>
   </div>
 </template>

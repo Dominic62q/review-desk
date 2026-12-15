@@ -1,7 +1,17 @@
 <script setup lang="ts">
+import { nextTick, ref, watch } from 'vue';
 import Icon from './Icon.vue';
 import StatusChip from './StatusChip.vue';
 import { isOutdated, latestByPR, loadPRs, state, visiblePRs } from '../store';
+
+const rowsEl = ref<HTMLElement | null>(null);
+watch(
+  () => state.selected,
+  async () => {
+    await nextTick();
+    rowsEl.value?.querySelector<HTMLElement>('.pr.on')?.scrollIntoView({ block: 'nearest' });
+  },
+);
 
 const setState = (s: 'open' | 'all') => {
   if (state.prState === s) return;
@@ -22,7 +32,7 @@ const VIEW_NAMES = { need: 'needing review', running: 'being reviewed', done: 'r
         <button type="button" :class="{ on: state.prState === 'all' }" @click="setState('all')">All</button>
       </div>
     </div>
-    <div class="rows">
+    <div ref="rowsEl" class="rows">
       <template v-if="state.prsLoading && !state.prs.length"><div v-for="i in 5" :key="i" class="skel" /></template>
       <div v-else-if="state.prsError" class="list-note err">{{ state.prsError }}</div>
       <div v-else-if="!visiblePRs.length" class="list-note">{{ state.query ? 'No pull requests match your search.' : state.view ? 'Nothing here right now.' : state.prState === 'open' ? 'No open pull requests. Switch to All to see merged and closed ones.' : 'No pull requests yet.' }}</div>
