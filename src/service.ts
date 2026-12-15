@@ -152,9 +152,51 @@ export async function recover(): Promise<number> {
 }
 
 // Stop everything and wait (up to 20 s) until every review has cleaned up.
+export const isRunning = (id: string) => running.has(id);
+
 export async function stopEverything(): Promise<void> {
   for (const id of [...queue]) stopReview(id);
   for (const c of running.values()) c.abort();
   const until = Date.now() + 20_000;
   while (running.size && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+}
+// A compact picture of a review so far, built from its event log.
+export function progress(id: string) {
+  const review = getReview(id);
+  if (!review) return null;
+  const stages: Record<string, string> = { read: 'waiting', review: 'waiting', verify: 'waiting', report: 'waiting' };
+  const agents = new Map<string, { title: string; model: string; role: string; state: string; toolCalls: number; lastStep: string }>();
+  const candidates: { id: number; title: string; at: string; status: string; reason?: string; lenses: string[] }[] = [];
+  const precheckDropped: { title: string; reason: string }[] = [];
+  let plan: unknown = null;
+  let error: string | null = null;
+  for (const { event: e } of eventsSince(id, 0)) {
+    if (e.type === 'plan') plan = e;
+    else if (e.type === 'stage') stages[e.stage] = e.state === 'run' ? 'running' : 'done';
+    else if (e.type === 'agent') {
+      const a = agents.get(e.id) ?? { title: e.title, model: e.model, role: e.role, state: '', toolCalls: 0, lastStep: '' };
+      a.state = e.state === 'start' ? 'running' : e.state === 'done' ? 'done' : 'failed: ' + (e.note ?? '');
+      agents.set(e.id, a);
+    } else if (e.type === 'step') {
+      const a = agents.get(e.agent);
+      if (a) {
+        a.toolCalls++;
+        a.lastStep = `${e.tool} ${e.detail}`.trim();
+      }
+    } else if (e.type === 'candidate') {
+      const c = e.candidate;
+      candidates.push({ id: c.id, title: c.title, at: `${c.file}:${c.line}`, status: 'waiting for verifier', lenses: c.lenses });
+    } else if (e.type === 'verdict') {
+      const c = candidates.find((x) => x.id === e.id);
+      if (c) Object.assign(c, { status: e.status, reason: e.reason });
+    } else if (e.type === 'precheck-drop') precheckDropped.push({ title: e.finding.title, reason: e.reason });
+    else if (e.type === 'error') error = e.message;
+  }
+  // A stopped or failed review leaves agents and stages mid-flight; say so.
+  if (!['queued', 'running'].includes(review.status)) {
+    for (const a of agents.values()) if (a.state === 'running') a.state = review.status;
+    for (const k of Object.keys(stages)) if (stages[k] === 'running') stages[k] = review.status;
+  }
+  const elapsed = Math.round(((review.finished ?? Date.now()) - (review.started ?? review.created)) / 1000);
+  return { review, elapsedSeconds: elapsed, stages, plan, agents: Object.fromEntries(agents), candidates, precheckDropped, error };
 }

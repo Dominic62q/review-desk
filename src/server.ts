@@ -5,8 +5,9 @@ import { join } from 'node:path';
 import { HOME, LENSES, PORT } from './config.ts';
 import { run } from './exec.ts';
 import { diffPR, listPRs, listRepos, me, viewPR } from './gh.ts';
+import { toMarkdown, type Report } from './review.ts';
 import {
-  eventsSince, getReport, getReview, listReviews, pinnedModels, recover, setPinnedModels, startReview, stopEverything, stopReview, subscribe, type Envelope,
+  eventsSince, getReport, progress, getReview, listReviews, pinnedModels, recover, setPinnedModels, startReview, stopEverything, stopReview, subscribe, type Envelope,
 } from './service.ts';
 
 // A random token in a private file. Every request must carry it, so a web page you visit
@@ -94,7 +95,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (!authorised(req, url)) return send(res, 403, { error: 'forbidden' });
   const p = url.pathname;
   const q = (k: string) => url.searchParams.get(k) ?? undefined;
-  const m = p.match(/^\/api\/reviews\/(rv_\w+)(\/stop|\/events|\/report)?$/);
+  const m = p.match(/^\/api\/reviews\/(rv_\w+)(\/stop|\/events|\/report|\/progress|\/markdown)?$/);
 
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true });
   if (req.method === 'GET' && p === '/api/me') return send(res, 200, { login: await me() });
@@ -116,6 +117,11 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     if (!getReview(id)) return send(res, 404, { error: 'No such review' });
     if (req.method === 'GET' && !sub) return send(res, 200, getReview(id));
     if (req.method === 'GET' && sub === '/report') return send(res, 200, getReport(id));
+    if (req.method === 'GET' && sub === '/progress') return send(res, 200, progress(id));
+    if (req.method === 'GET' && sub === '/markdown') {
+      const r = getReport(id) as Report | null;
+      return send(res, 200, { markdown: r ? toMarkdown(r) : null });
+    }
     if (req.method === 'GET' && sub === '/events') return stream(req, res, url, id);
     if (req.method === 'POST' && sub === '/stop') return send(res, 200, stopReview(id));
   }
