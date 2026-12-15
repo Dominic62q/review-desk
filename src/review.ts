@@ -286,23 +286,22 @@ Give a verdict for every id: ${batch.map((c) => c.id).join(', ')}.`, isVerdicts)
     };
     // Pre-check (a real file:line), merge duplicates, then hand new ones to a verifier. One reviewer at a time.
     let intake = Promise.resolve();
-    const take = (findings: Finding[], lens: Lens) =>
+    const take = (findings: Finding[], by: string) =>
       (intake = intake.then(async () => {
         const fresh: Candidate[] = [];
         for (const f of findings) {
-          const from = lens;
           const loc = await locate(co!.dir, f);
           if (!loc.ok) {
-            emit({ type: 'precheck-drop', finding: f, lens: from.title, reason: loc.reason });
+            emit({ type: 'precheck-drop', finding: f, lens: by, reason: loc.reason });
             continue;
           }
           const dup = candidates.find((c) => c.file === loc.file && Math.abs(c.line - Number(f.line)) <= 3);
           if (dup) {
-            if (!dup.lenses.includes(from.title)) dup.lenses.push(from.title);
+            if (!dup.lenses.includes(by)) dup.lenses.push(by);
             continue;
           }
           const { focus: _, ...rest } = f;
-          const c: Candidate = { ...rest, file: loc.file, line: Math.floor(Number(f.line)), severity: isSev(f.severity) ? f.severity : 'low', id: candidates.length + 1, lenses: [from.title], snippet: loc.snippet };
+          const c: Candidate = { ...rest, file: loc.file, line: Math.floor(Number(f.line)), severity: isSev(f.severity) ? f.severity : 'low', id: candidates.length + 1, lenses: [by], snippet: loc.snippet };
           candidates.push(c);
           fresh.push(c);
           emit({ type: 'candidate', candidate: c });
@@ -327,7 +326,7 @@ ${what}
 
 ${FINDINGS_FORMAT}`, isFindings);
         if (out && lens.key === 'all' && model === rateModel) timings.push({ sec: (Date.now() - started) / 1000, weight: weightOf(r.files) });
-        await take(out?.findings ?? [], lens);
+        await take(out?.findings ?? [], reviewerTitle(r));
       }),
     );
     await intake;

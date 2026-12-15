@@ -87,10 +87,43 @@ async function stop() {
     say(e.message);
   }
 }
+// The Markdown is fetched as soon as a finished review is shown, so Copy works inside the click
+// (browsers refuse clipboard writes that happen after a slow request).
+const markdown = ref<{ id: string; text: string } | null>(null);
+watch(
+  () => (run.value?.status === 'done' ? run.value.id : ''),
+  async (id) => {
+    if (!id || markdown.value?.id === id) return;
+    const text = await markdownFor(id).catch(() => '');
+    if (text && run.value?.id === id) markdown.value = { id, text };
+  },
+  { immediate: true },
+);
+function legacyCopy(text: string): boolean {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {}
+  ta.remove();
+  return ok;
+}
 async function copy() {
   if (!run.value) return;
+  const id = run.value.id;
   try {
-    await navigator.clipboard.writeText(await markdownFor(run.value.id));
+    const text = markdown.value?.id === id ? markdown.value.text : await markdownFor(id);
+    if (!text) throw new Error('the report is empty');
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      if (!legacyCopy(text)) throw new Error('the browser blocked the clipboard');
+    }
     say('Report copied as Markdown');
   } catch (e: any) {
     say(`Could not copy: ${e.message}`);

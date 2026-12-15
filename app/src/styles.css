@@ -106,11 +106,15 @@ html.resizing,html.resizing *{cursor:col-resize!important;user-select:none!impor
 .si{display:flex;align-items:center;gap:10px;min-height:32px;padding:0 10px;border-radius:8px;color:var(--text-2);transition:background-color .15s;text-align:left;width:100%}
 .si:hover{background:var(--hover)}
 .si.on{background:var(--sel);color:var(--text)}
-.si .pi{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;font-size:10.5px;font-weight:700;color:var(--on-pastel);flex:none}
+.si .pi{width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font-size:9.5px;font-weight:700;color:var(--on-pastel);flex:none}
 .si .nm{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.15;padding:5px 0}
 .si .nm span,.si .nm small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .si .nm small{color:var(--dim);font-size:10.5px}
-.si .ct{min-width:20px;height:18px;padding:0 6px;border-radius:99px;background:var(--chip-2);color:var(--mut);font-size:11px;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.si.proj{min-height:28px;gap:9px}
+.si .pn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si .own{flex:none;max-width:40%;color:var(--dim);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si .pc{flex:none;color:var(--accent);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.si .ct{flex:none;color:var(--mut);font-size:11px;font-variant-numeric:tabular-nums}
 .si svg{width:15px;height:15px;color:var(--mut)}
 .si .live{width:6px;height:6px;border-radius:50%;background:var(--blue);animation:ping 2s var(--ease) infinite}
 @keyframes ping{0%{box-shadow:0 0 0 0 var(--accent-line)}70%,100%{box-shadow:0 0 0 6px transparent}}
@@ -159,15 +163,21 @@ html.resizing,html.resizing *{cursor:col-resize!important;user-select:none!impor
 .seg button.on{background:var(--seg-on);color:var(--text);box-shadow:var(--seg-shadow)}
 .rows{flex:1;overflow:auto;padding:6px;scrollbar-width:none}
 .rows::-webkit-scrollbar{display:none}
-.pr{padding:11px 12px;border-radius:10px;transition:background-color .15s;display:flex;flex-direction:column;gap:7px;width:100%;text-align:left}
+.pr{padding:9px 12px 10px;border-radius:8px;transition:background-color .15s;display:flex;flex-direction:column;gap:4px;width:100%;text-align:left}
 .pr:hover{background:var(--hover)}
 .pr.on{background:var(--sel)}
-.pr .tl{display:flex;gap:8px;align-items:flex-start}
-.pr .num{color:var(--dim);font-variant-numeric:tabular-nums;flex:none;min-width:26px}
-.pr .tt{font-weight:500;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.pr .mt{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:11.5px;padding-left:34px;min-width:0}
+.pr .r1{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.pr .tt{flex:1;min-width:0;font-weight:500;line-height:1.38;color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pr .r2{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:11.5px;min-width:0;white-space:nowrap}
+.pr .r2 .num{font-variant-numeric:tabular-nums;flex:none}
+.pr .r2 .who{flex:none;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.pr .r2 .bt{min-width:24px;overflow:hidden;text-overflow:ellipsis;font-family:var(--mono);font-size:10.5px;color:var(--mut)}
+.pr .r2 .fork{flex:none;color:var(--amber)}
+.pr .r2 .pst{flex:none}
+.pr .r2 .pst.open{color:var(--green)}
+.pr .r2 .diff{margin-left:auto;padding-left:6px}
+.st.cmp{margin:1px 0 0;padding:0;height:18px;background:none!important;font-size:11.5px;gap:5px}
 .br{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:6px;background:var(--code-bg);color:var(--branch);font-family:var(--mono);font-size:11px;white-space:nowrap;overflow:hidden;min-width:0}
-.pr .br{flex:0 1 auto;min-width:40px}
 .br .bt{overflow:hidden;text-overflow:ellipsis}
 .br svg{width:11px;height:11px;flex:none;color:var(--dim)}
 .br.base{color:var(--mut)}

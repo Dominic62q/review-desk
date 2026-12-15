@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import Icon from './Icon.vue';
 import type { ReviewRow } from '../types';
 
-const props = defineProps<{ review?: ReviewRow; outdated?: boolean }>();
+const props = defineProps<{ review?: ReviewRow; outdated?: boolean; compact?: boolean }>();
 const chip = computed(() => {
   const r = props.review;
   if (!r) return { text: 'Not reviewed', tone: '', icon: '' };
@@ -16,7 +16,7 @@ const chip = computed(() => {
 });
 </script>
 <template>
-  <span class="st" :data-tone="chip.tone" :title="'title' in chip ? chip.title : undefined">
+  <span v-if="!(compact && !review)" class="st" :class="{ cmp: compact }" :data-tone="chip.tone" :title="'title' in chip ? chip.title : undefined">
     <span v-if="chip.icon" class="ic"><Icon :name="chip.icon" /></span>
     <Transition name="chipswap" mode="out-in"><span :key="chip.text">{{ chip.text }}</span></Transition>
   </span>
