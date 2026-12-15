@@ -78,8 +78,8 @@ const TOOLS: Tool[] = [
 Options (all optional):
 - focuses: any of ${LENSES.map((l) => `${l.key} (${l.title.toLowerCase()})`).join(', ')}. Leave focuses, custom_focus and reviewers all out for auto mode (recommended): it sizes the review by how much code the change reaches (changed lines plus the files that use the changed code), from 1 to 6 general reviewers, keeping connected files with one reviewer. Findings are verified as each reviewer finishes.
 - custom_focus: free text such as "the refund flow". Without focuses, it is the only focus; with focuses, it is added to them.
-- reviewers: number of reviewer agents (1–8). Fewer than the focuses keeps the most useful focuses; more repeats focuses on different models.
-- models: reviewer models, assigned in turn. Must be pinned models (see list_models). "3 models" means pass 3 models.
+- reviewers: number of reviewer agents (1–8). Fewer than the focuses keeps the most useful focuses; more repeats focuses.
+- models: leave out unless the user names models or asks for several models; left out, every reviewer uses the default reviewer model. "3 reviewers" means reviewers: 3 with no models. "3 models" means pass 3 models. Must be pinned models (see list_models); given models are assigned to reviewers in turn.
 - verifier_model: model for the verifier that confirms or drops every finding. Must be pinned.
 Tell the user the review started and roughly how long it takes. Do not call review_status more than once every 2 minutes.`,
     inputSchema: {

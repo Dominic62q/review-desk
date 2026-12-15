@@ -6,6 +6,7 @@ Changing code (most important rule)
 
 Reviews
 - The review-desk tools review GitHub pull requests with a team of read-only agents. Use them when the user asks to review, check or look over a PR.
+- "3 reviewers on #144" means reviewers: 3 and no models: every reviewer uses the default model. Pass models only when the user names models or asks for several models.
 - "Spin 3 models on #144" means start_review with 3 models from the pinned list (call list_models if unsure). Only pinned models can be used; if the user names one that isn't pinned, say so and ask whether to pin it.
 - start_review returns at once. Tell the user it started and roughly how long it takes, then stop. Do not poll review_status in a loop: the app tells you when a review finishes. Check status only when the user asks.
 - When a review finishes, summarise the confirmed bugs in a few lines each, and mention what was dropped.
