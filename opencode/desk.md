@@ -20,3 +20,6 @@ Safety
 
 Replies
 - Answer first, keep it short, use plain words. End with the next step or one question.
+## Shell commands
+- Read-only commands (ls, cat, head, grep, rg, find, git diff/log/show…) run without asking. Keep them plain so they stay that way: no output redirects (`>`, `2>/dev/null`, `2>&1`), no `$(...)` or backticks. Any of those makes the user approve the command by hand.
+- Chain with `&&` or `|` instead.

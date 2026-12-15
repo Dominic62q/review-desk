@@ -35,23 +35,31 @@ const blocks = computed<Block[]>(() => {
         const last = turn.segs[turn.segs.length - 1];
         if (last?.kind === 'tools') last.tools.push(p.tool);
         else turn.segs.push({ k: p.k, kind: 'tools', tools: [p.tool] });
-      } else if (p.text.trim() || !p.done) turn.segs.push({ k: m.id + p.k, kind: p.kind === 'reasoning' ? 'think' : 'text', part: p });
+      } else if (p.kind === 'reasoning') {
+        // Model thinking is never shown, only a "Thinking" label while it happens.
+        if (!p.done) turn.segs.push({ k: m.id + p.k, kind: 'think', part: p });
+      } else if (p.text.trim() || !p.done) turn.segs.push({ k: m.id + p.k, kind: 'text', part: p });
     }
   }
+  // A "Thinking" label only makes sense while nothing has come after it.
+  for (const b of out) if (b.kind === 'turn') b.segs = b.segs.filter((s, i) => s.kind !== 'think' || i === b.segs.length - 1);
   const last = out[out.length - 1];
   if (last?.kind === 'turn' && c.busy) last.live = true;
   return out;
 });
 const working = computed(() => {
   const c = props.chat;
-  if (!c?.busy) return false;
+  if (!c?.busy || c.asks.length) return '';
   const last = blocks.value[blocks.value.length - 1];
-  return !last || last.kind !== 'turn' || !last.segs.length;
+  if (!last || last.kind !== 'turn' || !last.segs.length) return 'Working';
+  const s = last.segs[last.segs.length - 1];
+  if (s.kind === 'tools') return runningTool(s.tools) ? '' : 'Working';
+  return s.part.done ? 'Working' : '';
 });
 
 const open = reactive<Record<string, boolean>>({});
-const toggle = (k: string) => (open[k] = !open[k]);
-const thought = (p: Extract<Part, { kind: 'reasoning' | 'text' }>) => (p.done ? (p.t1 && p.t1 - p.t0 > 900 ? `Thought for ${fmtT(p.t1 - p.t0)}` : 'Thought') : 'Thinking');
+const toggle = (k: string, live = false) => (open[k] = !(open[k] ?? live));
+const isOpen = (k: string, live: boolean) => open[k] ?? live;
 const runningTool = (tools: Tool[]) => tools.find((t) => t.status === 'run' || t.status === 'input');
 const toolLine = (t: Tool) => {
   const d = describe(t);
@@ -132,13 +140,10 @@ async function submit(text: string) {
         </div>
         <div v-else-if="b.kind === 'turn'" class="turn" :class="{ live: b.live }">
           <template v-for="s in b.segs" :key="s.k">
-            <div v-if="s.kind === 'think'" class="think">
-              <button type="button" class="th" :class="{ run: !s.part.done }" @click="toggle(s.k)">{{ thought(s.part) }}<Icon name="chev" /></button>
-              <div v-if="open[s.k]" class="th-body">{{ s.part.text }}</div>
-            </div>
-            <div v-else-if="s.kind === 'text'" class="md" v-html="md(s.part.text)" />
-            <div v-else-if="s.kind === 'tools'" class="tgrp" :class="{ open: open[s.k] }">
-              <button type="button" class="tl-h" @click="toggle(s.k)">
+            <div v-if="s.kind === 'think'" class="th run">Thinking</div>
+            <div v-else-if="s.kind === 'text'" class="md" :class="{ typing: b.live && !s.part.done }" v-html="md(s.part.text)" />
+            <div v-else-if="s.kind === 'tools'" class="tgrp" :class="{ open: isOpen(s.k, b.live), run: !!runningTool(s.tools) }">
+              <button type="button" class="tl-h" @click="toggle(s.k, b.live)">
                 <template v-if="runningTool(s.tools)">
                   <span class="tl-ic run"><Icon name="spin" /></span><span class="tl-t shim">{{ toolLine(runningTool(s.tools)!) }}</span>
                 </template>
@@ -148,7 +153,7 @@ async function submit(text: string) {
                 </template>
                 <span class="chev"><Icon name="chev" /></span>
               </button>
-              <div v-if="open[s.k]" class="tl-body">
+              <div v-if="isOpen(s.k, b.live)" class="tl-body">
                 <div v-for="t in s.tools" :key="t.id" class="tl-row" :class="t.status">
                   <span class="sic"><Icon :name="t.status === 'run' || t.status === 'input' ? 'spin' : t.status === 'err' ? 'x' : describe(t).icon" /></span>
                   <span class="t">{{ t.status === 'run' || t.status === 'input' ? describe(t).verb : past(describe(t).verb) }} <code v-if="describe(t).detail">{{ describe(t).detail }}</code></span>
@@ -159,7 +164,7 @@ async function submit(text: string) {
           </template>
         </div>
       </template>
-      <div v-if="working" class="turn"><div class="th run">Working</div></div>
+      <div v-if="working" class="working"><span class="dots"><i /><i /><i /></span><span class="th run">{{ working }}</span></div>
 
       <ApprovalCard v-for="a in props.chat?.asks ?? []" :key="a.id" :ask="a" />
     </div>

@@ -5,6 +5,7 @@ import Sidebar from './components/Sidebar.vue';
 import PrList from './components/PrList.vue';
 import PrPane from './components/PrPane.vue';
 import ChatScreen from './components/ChatScreen.vue';
+import Resizer from './components/Resizer.vue';
 import { followStatuses, loadBasics, refreshOnFocus, setScreen, state, statusListeners } from './store';
 import { chat, followChat, loadChatReviews, loadChats, onReviewStatus } from './chat';
 import { toast } from './ui';
@@ -53,7 +54,7 @@ const hasCurrent = computed(() => mounted.value.some((m) => m.key === currentKey
       <div class="ttl">Review Desk</div>
       <div class="seg scr">
         <button type="button" :class="{ on: state.screen === 'prs' }" @click="setScreen('prs')">Pull requests</button>
-        <button type="button" :class="{ on: state.screen === 'chat' }" @click="setScreen('chat')">Chat<i class="live" :class="{ on: chatNeeds }" /></button>
+        <button type="button" :class="{ on: state.screen === 'chat' }" @click="setScreen('chat')">Chat<i class="ldot" :class="{ on: chatNeeds }" /></button>
       </div>
       <div class="sp" />
       <label v-show="state.screen === 'prs'" class="search"><Icon name="search" /><input v-model="state.query" placeholder="Search PRs, branches, people" /></label>
@@ -65,6 +66,8 @@ const hasCurrent = computed(() => mounted.value.some((m) => m.key === currentKey
     <div v-show="state.screen === 'prs'" class="body">
       <Sidebar />
       <PrList />
+      <Resizer name="side" label="Resize the sidebar" :min="190" :max="380" :initial="240" style="left: calc(var(--w-side) - 4px)" />
+      <Resizer name="list" label="Resize the pull request list" :min="280" :max="560" :initial="360" style="left: calc(var(--w-side) + var(--w-list) - 4px)" />
       <section class="detail">
         <PrPane v-for="m in mounted" v-show="m.key === currentKey" :key="m.key" :pr="m.pr" :repo="m.repo" :active="m.key === currentKey" />
         <div v-if="!hasCurrent" class="nothing">{{ state.prsLoading ? 'Loading pull requests…' : 'Pick a pull request' }}</div>

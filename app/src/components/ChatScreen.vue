@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import Icon from './Icon.vue';
 import ChatThread from './ChatThread.vue';
 import RunPanel from './RunPanel.vue';
+import Resizer from './Resizer.vue';
 import { byId, chat, deleteChat, openChat, startNewChat } from '../chat';
 import { modelName } from '../format';
 import { useNow } from '../ui';
@@ -59,7 +60,7 @@ function del(id: string) {
             <em v-else>{{ c.model ? modelName(c.model) : 'Desk agent' }}</em>
             <span class="rt">
               <i class="now" :class="{ off: c.busy }">{{ short(c.updated) }}</i>
-              <i class="st" :class="{ on: c.busy }"><Icon name="spin" /></i>
+              <i class="spn" :class="{ on: c.busy }"><Icon name="spin" /></i>
             </span>
           </span>
           <button type="button" class="del" :class="{ sure: confirming === c.id }" :title="confirming === c.id ? 'Click again to delete' : 'Delete chat'" @click.stop="del(c.id)">
@@ -71,5 +72,7 @@ function del(id: string) {
     </aside>
     <ChatThread :chat="current" />
     <RunPanel :chat="current" />
+    <Resizer name="csess" label="Resize the chat list" :min="190" :max="380" :initial="250" class="gap" style="left: calc(6px + var(--w-csess) - 1px)" />
+    <Resizer name="cpanel" label="Resize the run panel" side="left" :min="340" :max="680" :initial="440" class="gap" style="right: calc(6px + var(--w-cpanel) - 1px)" />
   </div>
 </template>

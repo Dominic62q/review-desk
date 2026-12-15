@@ -149,8 +149,8 @@ const label = (r: ReviewRow) => `${r.repo.split('/')[1]}#${r.pr}`;
 <template>
   <section class="cv-panel">
     <div class="tabs">
-      <button type="button" class="tab" :class="{ on: tab === 'run' }" @click="tab = 'run'">Run <i class="live" :class="{ on: chat && props.chat?.busy }" /></button>
-      <button type="button" class="tab" :class="{ on: tab === 'reviews' }" @click="tab = 'reviews'">Reviews<span v-if="reviews.length" class="n">{{ reviews.length }}</span><i class="live" :class="{ on: reviewing }" /></button>
+      <button type="button" class="tab" :class="{ on: tab === 'run' }" @click="tab = 'run'">Run <i class="ldot" :class="{ on: chat && props.chat?.busy }" /></button>
+      <button type="button" class="tab" :class="{ on: tab === 'reviews' }" @click="tab = 'reviews'">Reviews<span v-if="reviews.length" class="n">{{ reviews.length }}</span><i class="ldot" :class="{ on: reviewing }" /></button>
     </div>
 
     <div v-show="tab === 'run'" class="pbody">

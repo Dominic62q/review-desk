@@ -100,6 +100,7 @@ let lastLoad = 0;
 export async function loadPRs() {
   const t = ++prsToken;
   const repo = state.repo;
+  if (!repo) return;
   lastLoad = Date.now();
   state.prsLoading = true;
   state.prsError = '';

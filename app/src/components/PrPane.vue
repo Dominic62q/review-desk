@@ -46,7 +46,7 @@ const stageLabel = (k: string, t: string) => {
   if (k === 'review') {
     const n = r.plan?.reviewers.length ?? r.agents.filter((a) => a.role === 'reviewer').length;
     const w = r.agents.filter((a) => a.role === 'reviewer' && a.state === 'run').length;
-    return `${n || ''} ${n === 1 ? 'reviewer' : 'reviewers'}${w && r.stages.review === 'run' ? ` · ${w} working` : ''}`.trim();
+    return `${n || ''} ${n === 1 ? 'reviewer' : n ? 'reviewers' : 'Reviewers'}${w && r.stages.review === 'run' ? ` · ${w} working` : ''}`.trim();
   }
   if (k === 'verify' && r.cands.length) return `Verify · ${r.cands.length}`;
   return t;
