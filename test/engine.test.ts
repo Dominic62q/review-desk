@@ -5,6 +5,7 @@ import { cleanDiff } from '../src/worktree.ts';
 import { SECRET_FILE } from '../src/config.ts';
 import { planReviewers, changedNames, isAuto, mergeDuplicates } from '../src/review.ts';
 import { splitWork, learnRate } from '../src/sizing.ts';
+import { clean, commentableLines, planPost } from '../src/post.ts';
 
 const isF = (v: any): v is { findings: unknown[] } => v && Array.isArray(v.findings);
 
@@ -164,4 +165,33 @@ test('mergeDuplicates folds a confirmed duplicate into the earlier finding', () 
 test('mergeDuplicates keeps a finding whose original was dropped, and ignores forward links', () => {
   const out = mergeDuplicates([C(1, 'a.vue', 'dropped'), C(2, 'b.vue', 'confirmed', 1), C(3, 'c.vue', 'confirmed', 9)]);
   assert.deepEqual(out.map((c) => c.id), [1, 2, 3]);
+});
+
+const DIFF = ['diff --git a/x.js b/x.js', '--- a/x.js', '+++ b/x.js', '@@ -10,3 +10,4 @@ fn', ' a', '-b', '+c', '+d', ' e', 'diff --git a/y.js b/y.js', '--- a/y.js', '+++ /dev/null', '@@ -1,1 +0,0 @@', '-gone'].join('\n');
+test('commentableLines: new-side lines in hunks only', () => {
+  const m = commentableLines(DIFF);
+  assert.deepEqual([...m.get('x.js')!], [10, 11, 12, 13]);
+  assert.ok(!m.has('y.js'));
+});
+test('clean: no pings, images or HTML from model text', () => {
+  assert.equal(clean('ping @octocat <img src=x> ![t](http://e/p.png)'), 'ping @\u200boctocat  [t](http://e/p.png)');
+});
+const REP: any = { repo: 'o/r', pr: { number: 7, headRefOid: 'abcdef1234' }, confirmed: [
+  { id: 1, file: 'x.js', line: 11, severity: 'medium', title: 'On a line', what_goes_wrong: 'w', fix: 'f', lenses: [], snippet: '', status: 'confirmed', reason: '' },
+  { id: 2, file: 'z.js', line: 3, severity: 'low', title: 'Elsewhere', what_goes_wrong: 'w', fix: 'f', lenses: [], snippet: '', status: 'confirmed', reason: '', also: [{ file: 'x.js', line: 40 }] },
+] };
+test('planPost: changed lines get line comments, the rest goes in the summary', () => {
+  const p = planPost(REP, undefined, DIFF, 'abcdef1234');
+  assert.deepEqual(p.inline.map((c) => c.id), [1]);
+  assert.deepEqual(p.inBody, [2]);
+  assert.match(p.body, /2 confirmed bugs/);
+  assert.match(p.body, /Elsewhere\*\* \(`z\.js:3`, `x\.js:40`\)/);
+  assert.equal(p.note, '');
+});
+test('planPost: if the PR moved on, everything goes in the summary; ids pick findings', () => {
+  const p = planPost(REP, [1], DIFF, 'newhead999');
+  assert.equal(p.inline.length, 0);
+  assert.deepEqual(p.inBody, [1]);
+  assert.match(p.body, /1 confirmed bug\./);
+  assert.ok(p.note);
 });

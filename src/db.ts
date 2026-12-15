@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
 
 // Columns added after the first version.
-for (const col of ['chat_session TEXT', 'notified INTEGER NOT NULL DEFAULT 0', 'head_oid TEXT']) {
+for (const col of ['chat_session TEXT', 'notified INTEGER NOT NULL DEFAULT 0', 'head_oid TEXT', 'posted_url TEXT', 'posted_at INTEGER']) {
   try {
     db.exec(`ALTER TABLE reviews ADD COLUMN ${col}`);
   } catch {}

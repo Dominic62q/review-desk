@@ -7,7 +7,7 @@ import { run } from './exec.ts';
 import { diffPR, listPRs, listRepos, me, viewPR } from './gh.ts';
 import { toMarkdown, type Report } from './review.ts';
 import {
-  eventsSince, getReport, progress, watchReview, markNotified, pendingNotices, getReview, listReviews, pinnedModels, recover, setPinnedModels, startReview, stopEverything, stopReview, subscribe, type Envelope,
+  eventsSince, getReport, previewPost, postReview, progress, watchReview, markNotified, pendingNotices, getReview, listReviews, pinnedModels, recover, setPinnedModels, startReview, stopEverything, stopReview, subscribe, type Envelope,
 } from './service.ts';
 
 // A random token in a private file. Every request must carry it, so a web page you visit
@@ -96,7 +96,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (!authorised(req, url)) return send(res, 403, { error: 'forbidden' });
   const p = url.pathname;
   const q = (k: string) => url.searchParams.get(k) ?? undefined;
-  const m = p.match(/^\/api\/reviews\/(rv_\w+)(\/stop|\/events|\/report|\/progress|\/markdown|\/watch|\/notified)?$/);
+  const m = p.match(/^\/api\/reviews\/(rv_\w+)(\/stop|\/events|\/report|\/progress|\/markdown|\/watch|\/notified|\/post-preview|\/post)?$/);
 
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true });
   if (req.method === 'GET' && p === '/api/me') return send(res, 200, { login: await me() });
@@ -130,6 +130,15 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     if (req.method === 'GET' && sub === '/events') return stream(req, res, url, id);
     if (req.method === 'POST' && sub === '/stop') return send(res, 200, stopReview(id));
     if (req.method === 'POST' && sub === '/watch') return send(res, 200, watchReview(id, String((await body(req)).sessionID ?? '')));
+    if (req.method === 'GET' && sub === '/post-preview') {
+      const ids = (q('ids') ?? '').split(',').map(Number).filter((x) => x > 0);
+      return send(res, 200, await previewPost(id, ids));
+    }
+    if (req.method === 'POST' && sub === '/post') {
+      const b = await body(req);
+      const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter((x: number) => x > 0) : undefined;
+      return send(res, 200, await postReview(id, ids, !!b.again));
+    }
     if (req.method === 'POST' && sub === '/notified') return send(res, 200, (markNotified(id), getReview(id)));
   }
   send(res, 404, { error: 'Not found' });

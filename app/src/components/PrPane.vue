@@ -3,6 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import Icon from './Icon.vue';
 import RunTree from './RunTree.vue';
 import StartPanel from './StartPanel.vue';
+import PostPanel from './PostPanel.vue';
 import { api } from '../api';
 import { isFinal, markdownFor, openRun, type Run } from '../run';
 import { bestReview, isOutdated, reviewsFor, state, upsertReview } from '../store';
@@ -26,6 +27,9 @@ watch(
 const run = shallowRef<Run | null>(null);
 watch(runId, (id) => (run.value = id ? openRun(id) : null), { immediate: true });
 const showStart = computed(() => newReview.value || !run.value);
+const postOpen = ref(false);
+watch(runId, () => (postOpen.value = false));
+const row = computed(() => reviews.value.find((x) => x.id === runId.value));
 // The review on screen checked older code than the PR has now.
 const stale = computed(() => {
   const r = reviews.value.find((x) => x.id === runId.value);
@@ -161,6 +165,7 @@ const url = computed(() => `https://github.com/${props.repo}/pull/${props.pr.num
     </div>
     <div ref="scroller" class="d-scroll">
       <StartPanel v-if="showStart" :lines="pr.additions + pr.deletions" :files="pr.changedFiles" :again="!!run" :busy="busy" :error="startError" @start="start" @cancel="newReview = false" />
+      <PostPanel v-else-if="postOpen && row" :review="row" :repo="repo" :pr="pr.number" @close="postOpen = false" />
       <RunTree v-else-if="run" :run="run" :pr="pr.number" :now="now" :scroller="scroller" />
     </div>
     <div v-if="metrics" class="d-foot">
@@ -171,7 +176,8 @@ const url = computed(() => `https://github.com/${props.repo}/pull/${props.pr.num
       <div class="acts">
         <button v-if="running" class="btn ghost" type="button" @click="stop">Stop</button>
         <button class="btn ghost" type="button" :disabled="run?.status !== 'done'" @click="copy">Copy report</button>
-        <button class="btn" type="button" disabled title="Posting to GitHub comes in a later step">Post to GitHub…</button>
+        <button v-if="row?.postedUrl && !postOpen" class="btn ghost" type="button" @click="postOpen = true"><Icon name="check" />Posted</button>
+        <button v-else class="btn" type="button" :disabled="run?.status !== 'done' || !row?.confirmed || postOpen" :title="row?.confirmed ? '' : 'Nothing confirmed to post'" @click="postOpen = true">Post to GitHub…</button>
       </div>
     </div>
   </div>

@@ -7,6 +7,7 @@ export type ReviewRow = {
   created: number; started: number | null; finished: number | null; error: string | null;
   confirmed: number | null; dropped: number | null; reportPath: string | null;
   headOid?: string | null; // the commit the review checked
+  postedUrl?: string | null; postedAt?: number | null; // posted to GitHub (Phase 4)
   chatSession?: string | null; // the chat that started it
 };
 export type PRSummary = {

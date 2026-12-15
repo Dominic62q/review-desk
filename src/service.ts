@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DEFAULT_PINNED, MAX_PARALLEL_REVIEWS } from './config.ts';
 import { deleteSession } from './agents.ts';
 import { db, getSetting, setSetting } from './db.ts';
-import { planReviewers, reviewPR, StopError, type ReviewEvent, type ReviewOptions } from './review.ts';
+import { planReviewers, reviewPR, StopError, type Report, type ReviewEvent, type ReviewOptions } from './review.ts';
 import { removeWorktree } from './worktree.ts';
 
 export type Status = 'queued' | 'running' | 'done' | 'failed' | 'stopped' | 'interrupted';
@@ -11,6 +11,7 @@ export type ReviewRow = {
   created: number; started: number | null; finished: number | null; error: string | null;
   confirmed: number | null; dropped: number | null; reportPath: string | null;
   chatSession: string | null; notified: boolean; headOid: string | null;
+  postedUrl: string | null; postedAt: number | null;
 };
 export type Envelope = { reviewId: string; seq: number; ts: number; event: ReviewEvent | { type: 'status'; review: ReviewRow } };
 
@@ -29,6 +30,7 @@ const toRow = (r: any): ReviewRow => ({
   created: r.created, started: r.started, finished: r.finished, error: r.error,
   confirmed: r.confirmed, dropped: r.dropped, reportPath: r.report_path,
   chatSession: r.chat_session ?? null, notified: !!r.notified, headOid: r.head_oid ?? null,
+  postedUrl: r.posted_url ?? null, postedAt: r.posted_at ?? null,
 });
 
 export const getReview = (id: string): ReviewRow | null => {
@@ -209,6 +211,37 @@ export function watchReview(id: string, sessionID: string): ReviewRow | null {
   if (!/^ses_\w+$/.test(sessionID)) throw new Error('Bad session id.');
   db.prepare('UPDATE reviews SET chat_session = ? WHERE id = ?').run(sessionID, id);
   return getReview(id);
+}
+// Phase 4: what would be posted (for the preview), and posting it. Only the app's Post button calls these.
+async function postInputs(id: string, ids?: number[]) {
+  const { planPost } = await import('./post.ts');
+  const { diffPR, viewPR } = await import('./gh.ts');
+  const report = getReport(id) as Report | null;
+  if (!report) throw new Error('This review has no report yet.');
+  if (!report.confirmed.length) throw new Error('There are no confirmed bugs to post.');
+  const [pr, diff] = await Promise.all([viewPR(report.repo, report.pr.number), diffPR(report.repo, report.pr.number)]);
+  return { report, plan: planPost(report, ids?.length ? ids : undefined, diff, pr.headRefOid) };
+}
+export async function previewPost(id: string, ids?: number[]) {
+  return (await postInputs(id, ids)).plan;
+}
+const posting = new Set<string>();
+export async function postReview(id: string, ids: number[] | undefined, again: boolean): Promise<{ url: string; inline: number; review: ReviewRow }> {
+  const row = getReview(id);
+  if (!row) throw new Error('No such review');
+  if (row.postedUrl && !again) throw new Error(`Already posted: ${row.postedUrl}`);
+  if (posting.has(id)) throw new Error('Already posting this review.');
+  posting.add(id);
+  try {
+    const { postPlan } = await import('./post.ts');
+    const { report, plan } = await postInputs(id, ids);
+    const out = await postPlan(plan, report);
+    db.prepare('UPDATE reviews SET posted_url = ?, posted_at = ? WHERE id = ?').run(out.url, Date.now(), id);
+    publishStatus(id);
+    return { ...out, review: getReview(id)! };
+  } finally {
+    posting.delete(id);
+  }
 }
 export function markNotified(id: string): void {
   db.prepare('UPDATE reviews SET notified = 1 WHERE id = ?').run(id);
