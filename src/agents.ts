@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { AGENT, AGENT_TIMEOUT_MS } from './config.ts';
 import { run } from './exec.ts';
 
@@ -30,15 +31,20 @@ export function runAgent(o: {
   prompt: string;
   session?: string;
   onEvent?: (e: AgentEvent) => void;
+  signal?: AbortSignal;
 }): Promise<AgentResult> {
-  const args = ['run', '--format', 'json', '--archived', '--agent', AGENT, '--title', o.title, '-m', o.model];
-  if (o.session) args.push('--session', o.session);
-  args.push(o.prompt);
+  if (o.signal?.aborted) return Promise.reject(Object.assign(new Error('stopped'), { stopped: true }));
+  // We choose the session id ourselves, so it is known (and can be deleted) even if the
+  // agent is stopped before it says anything.
+  const fresh = !o.session;
+  const sessionID = o.session ?? 'ses_' + randomBytes(13).toString('hex');
+  const args = ['run', '--format', 'json', '--archived', '--agent', AGENT, '--title', o.title, '-m', o.model, '--session', sessionID, o.prompt];
+  live.add(sessionID);
+  if (fresh) o.onEvent?.({ kind: 'start', sessionID });
 
   return new Promise((resolve, reject) => {
     const child = spawn('opencode', args, { cwd: o.cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     children.add(child);
-    let sessionID = o.session ?? '';
     let buf = '';
     let stderr = '';
     let tools = 0;
@@ -47,6 +53,8 @@ export function runAgent(o: {
     const texts = new Map<string, string[]>();
 
     const timer = setTimeout(() => child.kill('SIGTERM'), AGENT_TIMEOUT_MS);
+    const onAbort = () => child.kill('SIGTERM');
+    o.signal?.addEventListener('abort', onAbort, { once: true });
 
     const handle = (line: string) => {
       if (!line.trim()) return;
@@ -56,11 +64,6 @@ export function runAgent(o: {
       } catch {
         return;
       }
-      if (ev.sessionID && !sessionID) {
-        sessionID = ev.sessionID;
-        live.add(sessionID);
-        o.onEvent?.({ kind: 'start', sessionID });
-      } else if (ev.sessionID) live.add(ev.sessionID);
       const part = ev.part ?? {};
       if (ev.type === 'tool_use') {
         tools++;
@@ -91,7 +94,12 @@ export function runAgent(o: {
     child.stderr!.on('data', (d) => (stderr += d));
     child.on('close', (code, signal) => {
       clearTimeout(timer);
+      o.signal?.removeEventListener('abort', onAbort);
       children.delete(child);
+      if (o.signal?.aborted) {
+        reject(Object.assign(new Error('stopped'), { sessionID, stopped: true }));
+        return;
+      }
       handle(buf);
       const text = (texts.get(lastMsg) ?? []).join('\n').trim();
       if (code === 0 && text) resolve({ sessionID, text, tools, tokens });
@@ -130,6 +138,7 @@ export async function askJson<T>(o: Parameters<typeof runAgent>[0], valid: (v: a
   let result = await runAgent(o);
   let value = findJson<T>(result.text, valid);
   if (!value) {
+    if (o.signal?.aborted) throw Object.assign(new Error('stopped'), { sessionID: result.sessionID, stopped: true });
     o.onEvent?.({ kind: 'tool', tool: 'retry', detail: 'asking again for the JSON answer' });
     const again = await runAgent({ ...o, session: result.sessionID, prompt: 'Reply again with ONLY the JSON object in the exact format asked for, inside one ```json block. No other text.' });
     result = { ...again, tools: result.tools + again.tools, tokens: result.tokens + again.tokens };

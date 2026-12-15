@@ -18,6 +18,15 @@ export const MODELS = {
 // no edits, no shell, no web, no .env files, nothing outside the worktree.
 export const AGENT = 'reader';
 
+// Models you can pick until you pin others in settings.
+export const DEFAULT_PINNED = [MODELS.reviewer, MODELS.verifier];
+
+// When fewer reviewers than focuses are asked for, these go first.
+export const FOCUS_PRIORITY = ['callers', 'edge', 'money', 'data', 'security'];
+export const MAX_REVIEWERS = 8;
+export const MAX_PARALLEL_REVIEWS = 2;
+export const PORT = 4317;
+
 export const AGENT_TIMEOUT_MS = 25 * 60 * 1000;
 export const DIFF_LIMIT = 80_000; // characters of diff put in the prompt; agents read files for the rest
 export const BODY_LIMIT = 4_000;

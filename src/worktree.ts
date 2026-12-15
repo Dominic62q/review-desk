@@ -19,7 +19,7 @@ async function mirror(repo: string): Promise<string> {
 
 export type Checkout = { dir: string; removedSecrets: string[]; cleanup: () => Promise<void> };
 
-export async function checkoutPR(repo: string, n: number, baseRef: string, headOid: string): Promise<Checkout> {
+export async function checkoutPR(repo: string, n: number, baseRef: string, headOid: string, onDir?: (dir: string) => void): Promise<Checkout> {
   const git = await mirror(repo);
   await run('git', ['-C', git, 'fetch', '--quiet', '--force', 'origin', `+refs/pull/${n}/head:refs/review/pr-${n}`, `+refs/heads/${baseRef}:refs/review/base-${n}`]);
   const got = (await run('git', ['-C', git, 'rev-parse', `refs/review/pr-${n}`])).trim();
@@ -27,6 +27,7 @@ export async function checkoutPR(repo: string, n: number, baseRef: string, headO
 
   await mkdir(WORK_DIR, { recursive: true });
   const dir = join(WORK_DIR, `${slug(repo)}-pr${n}-${Date.now()}`);
+  onDir?.(dir);
   await run('git', ['-C', git, 'worktree', 'add', '--detach', '--quiet', dir, got]);
 
   // Secrets never reach a model: delete them from this throwaway copy.
@@ -58,4 +59,13 @@ export function cleanDiff(diff: string, limit: number): { text: string; truncate
   });
   const text = parts.join('');
   return text.length > limit ? { text: text.slice(0, limit) + '\n… (diff truncated, read the files for the rest)', truncated: true } : { text, truncated: false };
+}
+// Remove a worktree left behind by a crash.
+export async function removeWorktree(repo: string, dir: string): Promise<void> {
+  const git = join(REPOS_DIR, `${slug(repo)}.git`);
+  if (existsSync(git)) {
+    await run('git', ['-C', git, 'worktree', 'remove', '--force', dir]).catch(() => {});
+    await run('git', ['-C', git, 'worktree', 'prune']).catch(() => {});
+  }
+  await rm(dir, { recursive: true, force: true });
 }

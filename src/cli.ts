@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { stopAll } from './agents.ts';
 import { listPRs, listRepos, me } from './gh.ts';
-import { reviewPR, type ReviewEvent } from './review.ts';
+import { reviewPR, type ReviewEvent, type ReviewOptions } from './review.ts';
 
 const [cmd, ...rest] = process.argv.slice(2);
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
@@ -13,7 +13,10 @@ function usage(): never {
 
   node src/cli.ts repos                      repos you can review
   node src/cli.ts prs <owner/repo> [--all]   open PRs (mine and from others)
-  node src/cli.ts review <owner/repo> <pr>   run a full review and print the report`);
+  node src/cli.ts review <owner/repo> <pr>   run a full review and print the report
+      --reviewers N   --focus callers,edge,money,data,security   --custom "text"
+      --models a,b    --verifier model
+  node src/cli.ts serve                      run the review service for the app and the chat`);
   process.exit(1);
 }
 
@@ -22,6 +25,9 @@ function print(e: ReviewEvent) {
   switch (e.type) {
     case 'stage':
       if (e.state === 'run') console.error(`${clock()} ── ${{ read: 'Reading the branch', review: 'Five reviewers', verify: 'Verifying', report: 'Writing the report' }[e.stage]}`);
+      break;
+    case 'plan':
+      console.error(`${clock()} plan: ${e.reviewers.map((r) => r.title + ' (' + r.model.split('/').pop() + ')').join(', ')}; verifier ${e.verifierModel.split('/').pop()}`);
       break;
     case 'agent':
       console.error(`${clock()} ${short(e.id)} ${e.state === 'start' ? 'started' : e.state === 'done' ? 'done' : 'FAILED ' + (e.note ?? '')}`);
@@ -45,7 +51,7 @@ function print(e: ReviewEvent) {
 }
 
 let stopping = false;
-process.on('SIGINT', async () => {
+if (cmd !== 'serve') process.on('SIGINT', async () => {
   if (stopping) process.exit(130);
   stopping = true;
   console.error('\nStopping: deleting agent sessions…');
@@ -69,7 +75,22 @@ if (cmd === 'repos') {
   const repo = rest[0] ?? usage();
   const n = Number(rest[1]);
   if (!Number.isInteger(n) || n <= 0) usage();
-  const { path } = await reviewPR(repo, n, print);
+  const flag = (name: string) => {
+    const i = rest.indexOf('--' + name);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const list = (v?: string) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined);
+  const options: ReviewOptions = {
+    reviewers: flag('reviewers') ? Number(flag('reviewers')) : undefined,
+    focuses: list(flag('focus')),
+    customFocus: flag('custom'),
+    models: list(flag('models')),
+    verifierModel: flag('verifier'),
+  };
+  const { path } = await reviewPR(repo, n, options, print);
   console.log('\n' + (await readFile(path, 'utf8')));
   console.log(dim(`Saved: ${path}`));
+} else if (cmd === 'serve') {
+  const { serve } = await import('./server.ts');
+  await serve();
 } else usage();
