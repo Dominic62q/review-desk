@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findJson } from '../src/agents.ts';
 import { cleanDiff } from '../src/worktree.ts';
 import { SECRET_FILE } from '../src/config.ts';
-import { planReviewers } from '../src/review.ts';
+import { planReviewers, changedNames, isAuto } from '../src/review.ts';
 
 const isF = (v: any): v is { findings: unknown[] } => v && Array.isArray(v.findings);
 
@@ -32,11 +32,11 @@ test('cleanDiff drops secret files and caps size', () => {
   assert.ok(text.includes('+ok'));
   assert.equal(cleanDiff('x'.repeat(50), 10).truncated, true);
 });
-test('planReviewers: defaults to five focuses on DeepSeek High', () => {
+test('planReviewers: defaults to five focuses on Muse Ember', () => {
   const r = planReviewers();
   assert.equal(r.length, 5);
   assert.deepEqual(r.map((x) => x.lens.key), ['callers', 'edge', 'money', 'data', 'security']);
-  assert.ok(r.every((x) => x.model.endsWith('#high')));
+  assert.ok(r.every((x) => x.model === 'opencode-go/muse-ember-1.1-free'));
 });
 
 test('planReviewers: 3 reviewers takes the top three focuses, models rotate', () => {
@@ -106,4 +106,32 @@ test('watchdog: retries a silent turn twice, then gives up; ignores tools and ap
   ev('session.execution.succeeded');
   now += STALL_MS * 5;
   assert.deepEqual(w.check().retry, []);
+});
+const F = (path: string, n: number) => ({ path, additions: n, deletions: 0 });
+test('auto: a small PR gets one reviewer covering every focus', () => {
+  const r = planReviewers({}, { lines: 8, files: [F('a.js', 4), F('b.js', 4)] });
+  assert.equal(r.length, 1);
+  assert.equal(r[0].lens.key, 'all');
+});
+test('auto: a medium PR gets two reviewers with the files split by size', () => {
+  const r = planReviewers({ models: ['m/1', 'm/2'] }, { lines: 300, files: [F('a.js', 200), F('b.js', 60), F('c.js', 40)] });
+  assert.equal(r.length, 2);
+  assert.deepEqual(r[0].files, ['a.js']);
+  assert.deepEqual(r[1].files, ['b.js', 'c.js']);
+  assert.deepEqual(r.map((x) => x.model), ['m/1', 'm/2']);
+});
+test('auto: a large PR keeps one reviewer per focus; a big single file gets one reviewer only if medium', () => {
+  assert.equal(planReviewers({}, { lines: 900, files: [F('a.js', 500), F('b.js', 400)] }).length, 5);
+  assert.equal(planReviewers({}, { lines: 300, files: [F('a.js', 300)] }).length, 1);
+});
+test('auto is off as soon as anything is picked by hand', () => {
+  assert.ok(isAuto({ models: ['x/y'], verifierModel: 'x/z' }));
+  assert.ok(!isAuto({ focuses: ['edge'] }));
+  assert.ok(!isAuto({ reviewers: 5 }));
+  assert.ok(!isAuto({ customFocus: 'refunds' }));
+  assert.equal(planReviewers({ reviewers: 5 }, { lines: 8, files: [F('a.js', 8)] }).length, 5);
+});
+test('changedNames picks up added or changed functions, not common words', () => {
+  const diff = ['+++ b/src/pay.js', '+export function roundTotal(x) {', '+  const value = 1;', '-const oldTax = 2;', '+  applyDiscount(cart) {', ' context line'].join('\n');
+  assert.deepEqual(changedNames(diff).map((x) => x.name), ['roundTotal', 'oldTax', 'applyDiscount']);
 });

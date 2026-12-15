@@ -127,7 +127,7 @@ const url = computed(() => `https://github.com/${props.repo}/pull/${props.pr.num
       <div v-for="[k, t] in STAGES" :key="k" class="stg" :data-s="run?.stages[k]"><div class="tr"><i /></div><span>{{ stageLabel(k, t) }}</span></div>
     </div>
     <div ref="scroller" class="d-scroll">
-      <StartPanel v-if="showStart" :again="!!run" :busy="busy" :error="startError" @start="start" @cancel="newReview = false" />
+      <StartPanel v-if="showStart" :lines="pr.additions + pr.deletions" :files="pr.changedFiles" :again="!!run" :busy="busy" :error="startError" @start="start" @cancel="newReview = false" />
       <RunTree v-else-if="run" :run="run" :pr="pr.number" :now="now" :scroller="scroller" />
     </div>
     <div v-if="metrics" class="d-foot">

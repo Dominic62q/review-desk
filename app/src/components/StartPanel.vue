@@ -5,31 +5,48 @@ import { state } from '../store';
 import { modelColor, modelName } from '../format';
 import type { ReviewOptions } from '../types';
 
-defineProps<{ again: boolean; busy: boolean; error: string }>();
+const props = defineProps<{ again: boolean; busy: boolean; error: string; lines: number; files: number }>();
 const emit = defineEmits<{ start: [ReviewOptions]; cancel: [] }>();
 
 const focuses = ref<string[]>(state.focuses.map((f) => f.key));
 const custom = ref('');
 const pinnedReviewers = computed(() => state.pinned);
-const models = ref<string[]>([state.pinned.find((m) => !/#max$/.test(m)) ?? state.pinned[0]].filter(Boolean) as string[]);
-const verifier = ref(state.pinned.find((m) => /#max$/.test(m)) ?? state.pinned[state.pinned.length - 1] ?? '');
+// Defaults come from the engine (src/config.ts MODELS) when they are pinned.
+const pickReviewer = (p: string[]) => (p.includes(state.defaults.reviewer) ? state.defaults.reviewer : p.find((m) => !/#max$/.test(m)) ?? p[0]);
+const pickVerifier = (p: string[]) => (p.includes(state.defaults.verifier) ? state.defaults.verifier : p.find((m) => /#max$/.test(m)) ?? p[p.length - 1] ?? '');
+const models = ref<string[]>([pickReviewer(state.pinned)].filter(Boolean) as string[]);
+const verifier = ref(pickVerifier(state.pinned));
 watch(
   () => state.pinned,
   (p) => {
     models.value = models.value.filter((m) => p.includes(m));
-    if (!models.value.length && p.length) models.value = [p.find((m) => !/#max$/.test(m)) ?? p[0]];
-    if (!p.includes(verifier.value)) verifier.value = p.find((m) => /#max$/.test(m)) ?? p[p.length - 1] ?? '';
+    if (!models.value.length && p.length) models.value = [pickReviewer(p)];
+    if (!p.includes(verifier.value)) verifier.value = pickVerifier(p);
   },
 );
 
 const naturalCount = computed(() => Math.max(1, focuses.value.length + (custom.value.trim() ? 1 : 0)));
-const count = ref<number | null>(null); // null = one per focus
-const reviewers = computed(() => count.value ?? naturalCount.value);
+const count = ref<number | null>(null); // null = one per focus (or auto)
+// Auto mode: nothing picked by hand. Same rule as the engine (src/review.ts planReviewers).
+const auto = computed(() => count.value == null && focuses.value.length === state.focuses.length && !custom.value.trim());
+const autoCount = computed(() => (props.lines > 600 && props.files > 1 ? state.focuses.length : props.lines > 60 && props.files > 1 ? 2 : 1));
+const reviewers = computed(() => count.value ?? (auto.value ? autoCount.value : naturalCount.value));
+function backToAuto() {
+  count.value = null;
+  focuses.value = state.focuses.map((f) => f.key);
+  custom.value = '';
+}
 const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 const canStart = computed(() => (focuses.value.length || custom.value.trim()) && models.value.length && verifier.value);
-const estimate = computed(() => (reviewers.value <= 2 ? 'about 5–10 min' : reviewers.value <= 5 ? 'about 10–20 min' : 'about 15–25 min'));
+const estimate = computed(() => (props.lines <= 60 ? 'about 1–3 min' : props.lines <= 600 ? 'about 3–8 min' : 'about 8–20 min'));
 const countNote = computed(() =>
-  reviewers.value < naturalCount.value
+  auto.value
+    ? reviewers.value === 1
+      ? `Auto: ${props.lines} changed lines, so one reviewer checks every focus`
+      : reviewers.value === 2
+        ? 'Auto: two reviewers check every focus, files split between them'
+        : 'Auto: a big change, so one reviewer per focus'
+    : reviewers.value < naturalCount.value
     ? `keeps the ${reviewers.value} most useful ${reviewers.value === 1 ? 'focus' : 'focuses'}`
     : reviewers.value > naturalCount.value
       ? 'repeats focuses, spread over your models'
@@ -50,7 +67,7 @@ function start() {
   <div class="empty">
     <div class="big"><Icon name="pr" /></div>
     <b>{{ again ? 'Review again' : 'Not reviewed yet' }}</b>
-    <p>Reviewers read the change and the rest of the branch, each with one focus. A verifier then reopens every finding and drops anything it can't confirm.</p>
+    <p>Reviewers read the change and the code it touches. A verifier reopens each finding as soon as it comes in and drops anything it can't confirm.</p>
     <div class="cfg">
       <div class="row">
         <label>Focus</label>
@@ -71,6 +88,7 @@ function start() {
             <button type="button" aria-label="More" @click="count = Math.min(8, reviewers + 1)"><Icon name="plus" /></button>
           </span>
           <span class="hint">{{ countNote }}</span>
+          <button v-if="!auto" type="button" class="auto-b" @click="backToAuto">Back to auto</button>
         </div>
       </div>
       <div class="row">

@@ -7,11 +7,10 @@ export const REPOS_DIR = join(HOME, 'repos'); // one bare mirror per repo
 export const WORK_DIR = join(HOME, 'work'); // throwaway worktrees, one per review
 export const REPORTS_DIR = join(HOME, 'reports');
 
-// DeepSeek only (OpenCode Go). The verifier runs on max effort.
+// Reviewer: Muse Ember 1.1 (fast and found the known bug in the #139 bake-off). Verifier: Sonnet 5.5 on high effort.
 export const MODELS = {
-  coordinator: 'opencode-go/deepseek-v4.1-flash#high',
-  reviewer: 'opencode-go/deepseek-v4.1-flash#high',
-  verifier: 'opencode-go/deepseek-v4.1-flash#max',
+  reviewer: 'opencode-go/muse-ember-1.1-free',
+  verifier: 'claude-agent/sonnet#high',
 };
 
 // The OpenCode agent the reviewers run as. `reader` can only read, grep, glob and list:

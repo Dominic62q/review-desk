@@ -19,6 +19,7 @@ export const state = reactive({
   view: '' as View,
   query: '',
   pinned: [] as string[],
+  defaults: { reviewer: '', verifier: '' },
   allModels: [] as string[],
   focuses: [] as Lens[],
   openCounts: {} as Record<string, number>,
@@ -69,11 +70,11 @@ export const visiblePRs = computed(() => {
 export async function loadBasics() {
   const [me, models, focuses] = await Promise.allSettled([
     api<{ login: string }>('/me'),
-    api<{ all: string[]; pinned: string[] }>('/models'),
+    api<{ all: string[]; pinned: string[]; defaults?: { reviewer: string; verifier: string } }>('/models'),
     api<Lens[]>('/focuses'),
   ]);
   if (me.status === 'fulfilled') state.me = me.value.login;
-  if (models.status === 'fulfilled') Object.assign(state, { allModels: models.value.all, pinned: models.value.pinned });
+  if (models.status === 'fulfilled') Object.assign(state, { allModels: models.value.all, pinned: models.value.pinned, defaults: models.value.defaults ?? state.defaults });
   if (focuses.status === 'fulfilled') state.focuses = focuses.value;
   state.online = [me, models, focuses].some((x) => x.status === 'fulfilled');
   // Start on the saved project, or the one reviewed most recently, without waiting for the

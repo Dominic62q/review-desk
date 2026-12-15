@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HOME, LENSES, PORT } from './config.ts';
+import { MODELS, HOME, LENSES, PORT } from './config.ts';
 import { run } from './exec.ts';
 import { diffPR, listPRs, listRepos, me, viewPR } from './gh.ts';
 import { toMarkdown, type Report } from './review.ts';
@@ -108,7 +108,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (req.method === 'GET' && p === '/api/pr') return send(res, 200, await viewPR(q('repo')!, Number(q('n'))));
   if (req.method === 'GET' && p === '/api/pr/diff') return send(res, 200, { diff: await diffPR(q('repo')!, Number(q('n'))) });
   if (req.method === 'GET' && p === '/api/focuses') return send(res, 200, LENSES);
-  if (req.method === 'GET' && p === '/api/models') return send(res, 200, { all: await allModels(), pinned: pinnedModels() });
+  if (req.method === 'GET' && p === '/api/models') return send(res, 200, { all: await allModels(), pinned: pinnedModels(), defaults: { reviewer: MODELS.reviewer, verifier: MODELS.verifier } });
   if (req.method === 'PUT' && p === '/api/models/pinned') return send(res, 200, { pinned: setPinnedModels((await body(req)).pinned ?? []) });
   if (req.method === 'GET' && p === '/api/events') return stream(req, res, url, null);
   if (req.method === 'GET' && p === '/api/notices') return send(res, 200, pendingNotices());

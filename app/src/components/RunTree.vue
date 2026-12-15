@@ -52,7 +52,7 @@ const candClass = (s: string) => (s === 'confirmed' ? 'keep' : s === 'dropped' ?
 
 <template>
   <div :class="{ animate: run.live }">
-    <div class="task"><i /><span>Review #{{ pr }} for bugs, reading the whole branch</span></div>
+    <div class="task"><i /><span>Review #{{ pr }} for bugs, starting from the diff</span></div>
 
     <div v-if="run.status === 'queued'" class="block rise"><div class="blk-h">Waiting</div><div class="step done" style="padding-left: 0">Two reviews are already running. This one starts when one of them finishes.</div></div>
 

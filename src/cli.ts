@@ -25,7 +25,7 @@ function print(e: ReviewEvent) {
   const short = (id: string) => id.replace(/^lens:/, '').padEnd(12);
   switch (e.type) {
     case 'stage':
-      if (e.state === 'run') console.error(`${clock()} ── ${{ read: 'Reading the branch', review: 'Five reviewers', verify: 'Verifying', report: 'Writing the report' }[e.stage]}`);
+      if (e.state === 'run') console.error(`${clock()} ── ${{ read: 'Reading the branch', review: 'Reviewers', verify: 'Verifying', report: 'Writing the report' }[e.stage]}`);
       break;
     case 'plan':
       console.error(`${clock()} plan: ${e.reviewers.map((r) => r.title + ' (' + r.model.split('/').pop() + ')').join(', ')}; verifier ${e.verifierModel.split('/').pop()}`);
