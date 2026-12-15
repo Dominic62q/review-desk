@@ -29,7 +29,8 @@ const naturalCount = computed(() => Math.max(1, focuses.value.length + (custom.v
 const count = ref<number | null>(null); // null = one per focus (or auto)
 // Auto mode: nothing picked by hand. Same rule as the engine (src/review.ts planReviewers).
 const auto = computed(() => count.value == null && focuses.value.length === state.focuses.length && !custom.value.trim());
-const autoCount = computed(() => (props.lines > 600 && props.files > 1 ? state.focuses.length : props.lines > 60 && props.files > 1 ? 2 : 1));
+// Rough starting point for the stepper only; the engine decides the real count from how much code the change reaches.
+const autoCount = computed(() => (props.files < 2 || props.lines <= 60 ? 1 : Math.min(6, Math.ceil(props.lines / 150))));
 const reviewers = computed(() => count.value ?? (auto.value ? autoCount.value : naturalCount.value));
 function backToAuto() {
   count.value = null;
@@ -38,14 +39,10 @@ function backToAuto() {
 }
 const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 const canStart = computed(() => (focuses.value.length || custom.value.trim()) && models.value.length && verifier.value);
-const estimate = computed(() => (props.lines <= 60 ? 'about 1–3 min' : props.lines <= 600 ? 'about 3–8 min' : 'about 8–20 min'));
+const estimate = computed(() => (auto.value ? (props.lines <= 60 ? 'about 2–4 min' : 'about 3–6 min') : props.lines <= 600 ? 'about 3–8 min' : 'about 8–20 min'));
 const countNote = computed(() =>
   auto.value
-    ? reviewers.value === 1
-      ? `Auto: ${props.lines} changed lines, so one reviewer checks every focus`
-      : reviewers.value === 2
-        ? 'Auto: two reviewers check every focus, files split between them'
-        : 'Auto: a big change, so one reviewer per focus'
+    ? 'Sized to the change: more reviewers when it touches more code, connected files kept together'
     : reviewers.value < naturalCount.value
     ? `keeps the ${reviewers.value} most useful ${reviewers.value === 1 ? 'focus' : 'focuses'}`
     : reviewers.value > naturalCount.value
@@ -84,7 +81,7 @@ function start() {
         <div class="opts" style="align-items: center">
           <span class="stepper">
             <button type="button" aria-label="Fewer" @click="count = Math.max(1, reviewers - 1)"><Icon name="minus" /></button>
-            <b>{{ reviewers }}</b>
+            <b>{{ auto ? 'Auto' : reviewers }}</b>
             <button type="button" aria-label="More" @click="count = Math.min(8, reviewers + 1)"><Icon name="plus" /></button>
           </span>
           <span class="hint">{{ countNote }}</span>

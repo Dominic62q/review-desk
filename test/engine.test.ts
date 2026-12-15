@@ -4,6 +4,7 @@ import { findJson } from '../src/agents.ts';
 import { cleanDiff } from '../src/worktree.ts';
 import { SECRET_FILE } from '../src/config.ts';
 import { planReviewers, changedNames, isAuto, mergeDuplicates } from '../src/review.ts';
+import { splitWork, learnRate } from '../src/sizing.ts';
 
 const isF = (v: any): v is { findings: unknown[] } => v && Array.isArray(v.findings);
 
@@ -107,29 +108,44 @@ test('watchdog: retries a silent turn twice, then gives up; ignores tools and ap
   now += STALL_MS * 5;
   assert.deepEqual(w.check().retry, []);
 });
-const F = (path: string, n: number) => ({ path, additions: n, deletions: 0 });
-test('auto: a small PR gets one reviewer covering every focus', () => {
-  const r = planReviewers({}, { lines: 8, files: [F('a.js', 4), F('b.js', 4)] });
+const W = (path: string, lines: number, reach = 0) => ({ path, lines, reach: Array.from({ length: reach }, (_, i) => path + '.use' + i) });
+test('auto: a small change gets one general reviewer', () => {
+  const g = splitWork({ files: [W('a.js', 4), W('b.js', 4)], links: [], uses: [] });
+  assert.equal(g.length, 1);
+  const r = planReviewers({}, g);
   assert.equal(r.length, 1);
   assert.equal(r[0].lens.key, 'all');
 });
-test('auto: a medium PR gets two reviewers with the files split by size', () => {
-  const r = planReviewers({ models: ['m/1', 'm/2'] }, { lines: 300, files: [F('a.js', 200), F('b.js', 60), F('c.js', 40)] });
-  assert.equal(r.length, 2);
-  assert.deepEqual(r[0].files, ['a.js']);
-  assert.deepEqual(r[1].files, ['b.js', 'c.js']);
-  assert.deepEqual(r.map((x) => x.model), ['m/1', 'm/2']);
+test('auto: reach counts, not just lines', () => {
+  // same lines, but one PR's changes are used in many files
+  const quiet = splitWork({ files: [W('a.js', 100), W('b.js', 100)], links: [], uses: [] }, 0.3);
+  const busy = splitWork({ files: [W('a.js', 100, 20), W('b.js', 100, 20)], links: [], uses: [] }, 0.3);
+  assert.equal(quiet.length, 1);
+  assert.ok(busy.length >= 2);
 });
-test('auto: a large PR keeps one reviewer per focus; a big single file gets one reviewer only if medium', () => {
-  assert.equal(planReviewers({}, { lines: 900, files: [F('a.js', 500), F('b.js', 400)] }).length, 5);
-  assert.equal(planReviewers({}, { lines: 300, files: [F('a.js', 300)] }).length, 1);
+test('auto: connected files stay together, the work is balanced', () => {
+  const g = splitWork({ files: [W('a.js', 200), W('b.js', 40), W('c.js', 200), W('d.js', 40)], links: [['a.js', 'b.js']], uses: [] }, 0.5);
+  assert.equal(g.length, 3);
+  assert.ok(g.some((x) => x.includes('a.js') && x.includes('b.js')));
+  const r = planReviewers({ models: ['m/1', 'm/2'] }, g);
+  assert.deepEqual(r.map((x) => x.model), ['m/1', 'm/2', 'm/1']);
+  assert.deepEqual(r.map((x) => x.id), ['lens:all:1', 'lens:all:2', 'lens:all:3']);
+});
+test('auto: at most six reviewers, never more than files', () => {
+  assert.equal(splitWork({ files: Array.from({ length: 20 }, (_, i) => W(i + '.js', 400)), links: [], uses: [] }, 0.5).length, 6);
+  assert.equal(splitWork({ files: [W('a.js', 5000)], links: [], uses: [] }, 0.5).length, 1);
+});
+test('learnRate moves towards measured speed', () => {
+  assert.equal(learnRate(0.5, []), 0.5);
+  const r = learnRate(0.5, [{ sec: 370, weight: 300 }]); // (370-70)/300 = 1.0
+  assert.ok(r > 0.5 && r < 1);
 });
 test('auto is off as soon as anything is picked by hand', () => {
   assert.ok(isAuto({ models: ['x/y'], verifierModel: 'x/z' }));
   assert.ok(!isAuto({ focuses: ['edge'] }));
   assert.ok(!isAuto({ reviewers: 5 }));
   assert.ok(!isAuto({ customFocus: 'refunds' }));
-  assert.equal(planReviewers({ reviewers: 5 }, { lines: 8, files: [F('a.js', 8)] }).length, 5);
+  assert.equal(planReviewers({ reviewers: 5 }, [['a.js']]).length, 5);
 });
 test('changedNames picks up added or changed functions, not common words', () => {
   const diff = ['+++ b/src/pay.js', '+export function roundTotal(x) {', '+  const value = 1;', '-const oldTax = 2;', '+  applyDiscount(cart) {', ' context line'].join('\n');

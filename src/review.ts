@@ -5,7 +5,8 @@ import { BODY_LIMIT, DIFF_LIMIT, FOCUS_PRIORITY, LENSES, MAX_REVIEWERS, MODELS, 
 import { askJson, deleteSession, type AgentEvent, type AgentResult } from './agents.ts';
 import { diffPR, me, viewPR, type PR } from './gh.ts';
 import { checkoutPR, cleanDiff, type Checkout } from './worktree.ts';
-import { run } from './exec.ts';
+import { changedNames, DEFAULT_SEC_PER_UNIT, fileWeight, learnRate, scanWork, splitWork, usesText } from './sizing.ts';
+export { changedNames };
 
 export type Severity = 'high' | 'medium' | 'low';
 export type Finding = { title: string; file: string; line: number; severity: Severity; what_goes_wrong: string; fix: string; focus?: string };
@@ -40,27 +41,12 @@ export type ReviewOptions = {
   verifierModel?: string; // default DeepSeek Max
 };
 export type Reviewer = { id: string; lens: Lens; model: string; files?: string[] };
-export type Size = { lines: number; files: { path: string; additions: number; deletions: number }[] };
 
 // Auto mode: no focus list. The reviewer reads the change and reports what it finds.
 export const ALL_LENS: Lens = { key: 'all', title: 'General review', focus: '' };
-export const SMALL_PR = 60; // changed lines: one reviewer
-export const MEDIUM_PR = 600; // changed lines: two reviewers, files split between them
 
 // Auto mode: nothing was picked by hand.
 export const isAuto = (o: ReviewOptions = {}) => !o.focuses?.length && !String(o.customFocus ?? '').trim() && o.reviewers == null;
-
-// Splits files into two groups of about the same number of changed lines.
-function splitFiles(files: Size['files']): [string[], string[]] {
-  const a: string[] = [], b: string[] = [];
-  let na = 0, nb = 0;
-  for (const x of [...files].sort((p, q) => q.additions + q.deletions - (p.additions + p.deletions))) {
-    const n = x.additions + x.deletions;
-    if (na <= nb) (a.push(x.path), (na += n));
-    else (b.push(x.path), (nb += n));
-  }
-  return [a, b];
-}
 
 export class StopError extends Error {
   constructor() {
@@ -69,19 +55,12 @@ export class StopError extends Error {
 }
 
 // Turns options into the list of reviewer agents.
-export function planReviewers(o: ReviewOptions = {}, size?: Size): Reviewer[] {
-  if (size && isAuto(o)) {
+// groups: in auto mode, the files each reviewer gets (from splitWork in sizing.ts).
+export function planReviewers(o: ReviewOptions = {}, groups?: string[][]): Reviewer[] {
+  if (groups?.length && isAuto(o)) {
     const models = o.models?.length ? o.models : [MODELS.reviewer];
-    const lines = size.files.reduce((n, x) => n + x.additions + x.deletions, 0);
-    if (lines <= SMALL_PR || size.files.length < 2) {
-      if (lines <= MEDIUM_PR) return [{ id: 'lens:all', lens: ALL_LENS, model: models[0] }];
-    } else if (lines <= MEDIUM_PR) {
-      const [a, b] = splitFiles(size.files);
-      return [
-        { id: 'lens:all:1', lens: ALL_LENS, model: models[0], files: a },
-        { id: 'lens:all:2', lens: ALL_LENS, model: models[1 % models.length], files: b },
-      ];
-    }
+    if (groups.length === 1) return [{ id: 'lens:all', lens: ALL_LENS, model: models[0] }];
+    return groups.map((files, i) => ({ id: `lens:all:${i + 1}`, lens: ALL_LENS, model: models[i % models.length], files }));
   }
   const keys = (o.focuses ?? []).map((k) => String(k).toLowerCase());
   const unknown = keys.filter((k) => !LENSES.some((l) => l.key === k));
@@ -188,34 +167,6 @@ async function locate(dir: string, f: Finding): Promise<{ ok: true; snippet: str
 
 const reviewerTitle = (r: Reviewer) => (r.lens.key === 'all' && r.id.match(/:(\d)$/) ? `General review · part ${r.id.slice(-1)}` : r.lens.title);
 
-// Names this PR adds or changes (functions, classes, constants, methods), then where else the repo uses them.
-const NAME = /(?:function\*?|class|const|let|var|def|interface|type|enum)\s+([A-Za-z_$][\w$]{3,})|^\s*(?:async\s+)?([A-Za-z_$][\w$]{3,})\s*\([^)]*\)\s*\{|^\s*([A-Za-z_$][\w$]{3,})\s*:\s*(?:async\s+)?(?:function|\()/;
-const COMMON = new Set(['data', 'props', 'emit', 'value', 'item', 'items', 'result', 'error', 'state', 'this', 'self', 'name', 'type', 'list', 'index', 'options', 'params', 'response', 'default', 'mounted', 'created', 'computed', 'methods', 'watch', 'setup', 'render', 'constructor', 'return', 'async', 'await', 'export', 'import', 'const', 'function', 'true', 'false', 'null', 'undefined']);
-export function changedNames(diff: string, max = 16): { name: string; file: string }[] {
-  const out: { name: string; file: string }[] = [];
-  let file = '';
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
-    else if ((line.startsWith('+') || line.startsWith('-')) && !line.startsWith('---')) {
-      const m = line.slice(1).match(NAME);
-      const name = m?.[1] ?? m?.[2] ?? m?.[3];
-      if (name && !COMMON.has(name) && !/^(if|for|while|switch|catch)$/.test(name) && !out.some((x) => x.name === name)) out.push({ name, file });
-      if (out.length >= max) break;
-    }
-  }
-  return out;
-}
-async function findUses(dir: string, diff: string, changed: string[]): Promise<string> {
-  const names = changedNames(diff);
-  const blocks = await Promise.all(
-    names.map(async ({ name, file }) => {
-      const hits = await run('git', ['grep', '-n', '-w', '-F', '-I', '--', name], { cwd: dir }).catch(() => '');
-      const lines = hits.split('\n').filter((l) => l && !changed.some((c) => l.startsWith(c + ':'))).slice(0, 6);
-      return lines.length ? `- ${name} (from ${file}): ${lines.map((l) => l.split(':').slice(0, 2).join(':')).join(', ')}` : '';
-    }),
-  );
-  return blocks.filter(Boolean).join('\n');
-}
 export async function reviewPR(
   repo: string,
   n: number,
@@ -271,8 +222,6 @@ export async function reviewPR(
     /* 1. read the branch */
     emit({ type: 'stage', stage: 'read', state: 'run' });
     const [pr, rawDiff, login] = await Promise.all([viewPR(repo, n), diffPR(repo, n), me()]);
-    reviewers = planReviewers(options, { lines: pr.additions + pr.deletions, files: pr.files });
-    emit({ type: 'plan', reviewers: reviewers.map((r) => ({ id: r.id, title: reviewerTitle(r), model: r.model })), verifierModel });
     emit({ type: 'head', oid: pr.headRefOid });
     checkStop();
     co = await checkoutPR(repo, n, pr.baseRefName, pr.headRefOid, (dir) => emit({ type: 'worktree', dir }));
@@ -280,7 +229,18 @@ export async function reviewPR(
     const { text: diff, truncated } = cleanDiff(rawDiff, DIFF_LIMIT);
     const ctx = context(pr, diff);
     // Where the changed code is used, found with git grep instead of an agent.
-    const uses = await findUses(co.dir, rawDiff, pr.files.map((x) => x.path));
+    // Size the review by how much code the change reaches, then split it (see sizing.ts).
+    const work = await scanWork(co.dir, rawDiff, pr.files);
+    const { getSetting, setSetting } = await import('./db.ts');
+    // Speed is learned per reviewer model from earlier auto reviews.
+    const rates = getSetting<Record<string, { secPerUnit: number; runs: number }>>('sizing', {});
+    const rateModel = options.models?.[0] || MODELS.reviewer;
+    const rate = rates[rateModel]?.secPerUnit ?? DEFAULT_SEC_PER_UNIT;
+    reviewers = planReviewers(options, isAuto(options) ? splitWork(work, rate) : undefined);
+    const weightOf = (files?: string[]) => work.files.filter((f) => !files || files.includes(f.path)).reduce((n, f) => n + fileWeight(f), 0);
+    const timings: { sec: number; weight: number }[] = [];
+    emit({ type: 'plan', reviewers: reviewers.map((r) => ({ id: r.id, title: reviewerTitle(r), model: r.model })), verifierModel });
+    const uses = usesText(work);
     const mapText = uses ? `\n\nPlaces elsewhere in the repo that use names this PR adds or changes (from git grep; read them, they may break):\n${uses}` : '';
     emit({ type: 'stage', stage: 'read', state: 'done' });
 
@@ -360,11 +320,13 @@ Give a verdict for every id: ${batch.map((c) => c.id).join(', ')}.`, isVerdicts)
           lens.key === 'all'
             ? 'Review this change and report the bugs you find.'
             : `Your focus is ${lens.title.toLowerCase()}: ${lens.focus}\n${reviewers.length > 1 ? 'Stay in your focus; other reviewers cover the rest.' : ''}`;
+        const started = Date.now();
         const out = await agent(id, 'reviewer', reviewerTitle(r), model, `${ctx}${mapText}${scope}
 
 ${what}
 
 ${FINDINGS_FORMAT}`, isFindings);
+        if (out && lens.key === 'all' && model === rateModel) timings.push({ sec: (Date.now() - started) / 1000, weight: weightOf(r.files) });
         await take(out?.findings ?? [], lens);
       }),
     );
@@ -405,6 +367,10 @@ ${FINDINGS_FORMAT}`, isFindings);
       stats: { startedAt: new Date(t0).toISOString(), seconds: Math.round((Date.now() - t0) / 1000), agents, toolCalls, tokens },
     };
     const path = await saveReport(report);
+    if (timings.length) {
+      const cur = rates[rateModel] ?? { secPerUnit: DEFAULT_SEC_PER_UNIT, runs: 0 };
+      setSetting('sizing', { ...getSetting('sizing', {}), [rateModel]: { secPerUnit: learnRate(cur.secPerUnit, timings), runs: cur.runs + 1 } });
+    }
     emit({ type: 'stage', stage: 'report', state: 'done' });
     emit({ type: 'done', reportPath: path, confirmed: confirmed.length, dropped: dropped.length });
     return { report, path };

@@ -76,7 +76,7 @@ const TOOLS: Tool[] = [
     name: 'start_review',
     description: `Start a multi-agent bug review of a pull request. Returns at once with a review id; the review runs in the background: about 1–3 minutes for a small PR, longer for big ones. Read-only: it never changes code or posts anything.
 Options (all optional):
-- focuses: any of ${LENSES.map((l) => `${l.key} (${l.title.toLowerCase()})`).join(', ')}. Leave focuses, custom_focus and reviewers all out for auto mode (recommended): it sizes the review to the PR. Up to 60 changed lines: one reviewer covering every focus. Up to 600: two reviewers covering every focus, files split between them. Bigger: one reviewer per focus. Findings are verified as each reviewer finishes.
+- focuses: any of ${LENSES.map((l) => `${l.key} (${l.title.toLowerCase()})`).join(', ')}. Leave focuses, custom_focus and reviewers all out for auto mode (recommended): it sizes the review by how much code the change reaches (changed lines plus the files that use the changed code), from 1 to 6 general reviewers, keeping connected files with one reviewer. Findings are verified as each reviewer finishes.
 - custom_focus: free text such as "the refund flow". Without focuses, it is the only focus; with focuses, it is added to them.
 - reviewers: number of reviewer agents (1–8). Fewer than the focuses keeps the most useful focuses; more repeats focuses on different models.
 - models: reviewer models, assigned in turn. Must be pinned models (see list_models). "3 models" means pass 3 models.
