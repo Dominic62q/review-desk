@@ -10,6 +10,7 @@ export type ReviewRow = {
   id: string; repo: string; pr: number; status: Status; options: ReviewOptions;
   created: number; started: number | null; finished: number | null; error: string | null;
   confirmed: number | null; dropped: number | null; reportPath: string | null;
+  chatSession: string | null; notified: boolean;
 };
 export type Envelope = { reviewId: string; seq: number; ts: number; event: ReviewEvent | { type: 'status'; review: ReviewRow } };
 
@@ -27,6 +28,7 @@ const toRow = (r: any): ReviewRow => ({
   id: r.id, repo: r.repo, pr: r.pr, status: r.status, options: JSON.parse(r.options),
   created: r.created, started: r.started, finished: r.finished, error: r.error,
   confirmed: r.confirmed, dropped: r.dropped, reportPath: r.report_path,
+  chatSession: r.chat_session ?? null, notified: !!r.notified,
 });
 
 export const getReview = (id: string): ReviewRow | null => {
@@ -200,3 +202,15 @@ export function progress(id: string) {
   const elapsed = Math.round(((review.finished ?? Date.now()) - (review.started ?? review.created)) / 1000);
   return { review, elapsedSeconds: elapsed, stages, plan, agents: Object.fromEntries(agents), candidates, precheckDropped, error };
 }
+
+// The chat session that asked for a review, so it can be told when the review ends.
+export function watchReview(id: string, sessionID: string): ReviewRow | null {
+  if (!/^ses_\w+$/.test(sessionID)) throw new Error('Bad session id.');
+  db.prepare('UPDATE reviews SET chat_session = ? WHERE id = ?').run(sessionID, id);
+  return getReview(id);
+}
+export function markNotified(id: string): void {
+  db.prepare('UPDATE reviews SET notified = 1 WHERE id = ?').run(id);
+}
+export const pendingNotices = (): ReviewRow[] =>
+  (db.prepare("SELECT * FROM reviews WHERE chat_session IS NOT NULL AND notified = 0 AND status NOT IN ('queued', 'running')").all() as any[]).map(toRow);

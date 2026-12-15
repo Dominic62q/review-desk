@@ -19,6 +19,13 @@ CREATE TABLE IF NOT EXISTS worktrees (dir TEXT PRIMARY KEY, review_id TEXT NOT N
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
 
+// Columns added after the first version.
+for (const col of ['chat_session TEXT', 'notified INTEGER NOT NULL DEFAULT 0']) {
+  try {
+    db.exec(`ALTER TABLE reviews ADD COLUMN ${col}`);
+  } catch {}
+}
+
 export function getSetting<T>(key: string, fallback: T): T {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
   return row ? (JSON.parse(row.value) as T) : fallback;

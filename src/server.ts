@@ -7,7 +7,7 @@ import { run } from './exec.ts';
 import { diffPR, listPRs, listRepos, me, viewPR } from './gh.ts';
 import { toMarkdown, type Report } from './review.ts';
 import {
-  eventsSince, getReport, progress, getReview, listReviews, pinnedModels, recover, setPinnedModels, startReview, stopEverything, stopReview, subscribe, type Envelope,
+  eventsSince, getReport, progress, watchReview, markNotified, pendingNotices, getReview, listReviews, pinnedModels, recover, setPinnedModels, startReview, stopEverything, stopReview, subscribe, type Envelope,
 } from './service.ts';
 
 // A random token in a private file. Every request must carry it, so a web page you visit
@@ -95,7 +95,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (!authorised(req, url)) return send(res, 403, { error: 'forbidden' });
   const p = url.pathname;
   const q = (k: string) => url.searchParams.get(k) ?? undefined;
-  const m = p.match(/^\/api\/reviews\/(rv_\w+)(\/stop|\/events|\/report|\/progress|\/markdown)?$/);
+  const m = p.match(/^\/api\/reviews\/(rv_\w+)(\/stop|\/events|\/report|\/progress|\/markdown|\/watch|\/notified)?$/);
 
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true });
   if (req.method === 'GET' && p === '/api/me') return send(res, 200, { login: await me() });
@@ -107,6 +107,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
   if (req.method === 'GET' && p === '/api/models') return send(res, 200, { all: await allModels(), pinned: pinnedModels() });
   if (req.method === 'PUT' && p === '/api/models/pinned') return send(res, 200, { pinned: setPinnedModels((await body(req)).pinned ?? []) });
   if (req.method === 'GET' && p === '/api/events') return stream(req, res, url, null);
+  if (req.method === 'GET' && p === '/api/notices') return send(res, 200, pendingNotices());
   if (req.method === 'GET' && p === '/api/reviews') return send(res, 200, listReviews({ repo: q('repo'), pr: q('pr') ? Number(q('pr')) : undefined }));
   if (req.method === 'POST' && p === '/api/reviews') {
     const b = await body(req);
@@ -124,6 +125,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     }
     if (req.method === 'GET' && sub === '/events') return stream(req, res, url, id);
     if (req.method === 'POST' && sub === '/stop') return send(res, 200, stopReview(id));
+    if (req.method === 'POST' && sub === '/watch') return send(res, 200, watchReview(id, String((await body(req)).sessionID ?? '')));
+    if (req.method === 'POST' && sub === '/notified') return send(res, 200, (markNotified(id), getReview(id)));
   }
   send(res, 404, { error: 'Not found' });
 }
