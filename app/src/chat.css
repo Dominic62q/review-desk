@@ -237,7 +237,7 @@
 /* ---------- embedded PR agent drawer ---------- */
 .cv-chat.embedded{flex:1;min-height:0}
 .emb-h{padding:0 10px 0 14px;gap:7px}
-.emb-h>svg{width:14px;height:14px;color:var(--mut);flex:none}
+.emb-h>svg,.emb-h>.icon>svg{width:14px;height:14px;color:var(--mut);flex:none}
 .emb-tag{font-size:11px;color:var(--mut);background:var(--chip);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
 .emb-acts{margin-left:auto;display:inline-flex;align-items:center;gap:2px}
 .cv-chat.embedded .chat-b{padding:16px 14px 10px}
