@@ -6,7 +6,6 @@ import RunTree from './RunTree.vue';
 import StatusChip from './StatusChip.vue';
 import { chat, stop, type Chat, type Tool } from '../chat';
 import { describe } from '../steps';
-import { plain } from '../md';
 import { fmtT, clock } from '../format';
 import { useNow } from '../ui';
 import { openRun, type Agent, type Run } from '../run';
@@ -122,7 +121,6 @@ const metrics = computed(() => {
   if (!t || !c) return { time: '—', tools: '—', tokens: '—' };
   return { time: fmtT((c.busy ? now.value : t.t1 || t.t0) - t.t0), tools: String(t.tools.length), tokens: t.tokens ? fmtTok(t.tokens) : '—' };
 });
-const words = computed(() => (turn.value?.answer ? plain(turn.value.answer).split(' ') : []));
 
 // ---- reviews this chat started ----
 const reviews = computed(() => (props.chat ? chat.reviews.filter((r) => r.chatSession === props.chat!.id) : []));
@@ -177,9 +175,9 @@ const label = (r: ReviewRow) => `${r.repo.split('/')[1]}#${r.pr}`;
                 </div>
               </div>
             </AgentRow>
-            <div v-if="words.length" :key="'w' + turn.user.id" class="ans">
-              <div class="ans-h"><span class="a-ico" :class="{ ok: !turn.writing }"><Icon :name="turn.writing ? 'spin' : 'check'" /></span><span>{{ turn.writing ? 'Writing answer' : 'Answer' }}</span></div>
-              <p><span v-for="(w, i) in words" :key="i" class="w">{{ w + ' ' }}</span></p>
+            <div v-if="turn.answer" :key="'w' + turn.user.id" class="ans">
+              <span class="a-ico" :class="{ ok: !turn.writing }"><Icon :name="turn.writing ? 'spin' : 'check'" /></span>
+              <span>{{ turn.writing ? 'Writing the answer…' : 'Answered in the chat' }}</span>
             </div>
           </template>
         </div>

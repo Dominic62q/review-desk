@@ -181,7 +181,7 @@
 .kid-rv{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;text-align:left;border-radius:8px}
 .kid-rv:hover b{color:var(--kffffff)}
 .kid-rv .st{flex:none}
-.ans{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.ans{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:9px;color:var(--mut);font-size:12.5px}
 .ans-h{display:flex;align-items:center;gap:9px;font-weight:500;margin-bottom:6px}
 .ans p{color:var(--kd4d4d8);line-height:1.6;padding-left:29px}
 .ans .w{display:inline}

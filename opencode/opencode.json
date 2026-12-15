@@ -179,6 +179,36 @@
           "action": "awwwards_*",
           "resource": "*",
           "effect": "deny"
+        },
+        {
+          "action": "question",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "automation_*",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "generate_*",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "browser_*",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "machine_*",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "opencode_*",
+          "resource": "*",
+          "effect": "deny"
         }
       ]
     }
