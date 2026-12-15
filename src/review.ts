@@ -165,6 +165,18 @@ async function locate(dir: string, f: Finding): Promise<{ ok: true; snippet: str
   return { ok: true, snippet, file: rel };
 }
 
+// Two findings are merged before verifying only when they are clearly the same report: from different reviewers,
+// at (nearly) the same line, with similar titles. One reviewer's separate findings are separate bugs, and bugs on
+// neighbouring lines are often different. The verifier merges the rest ("same bug as #N").
+const words = (t: string) => new Set(String(t).toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
+export function sameFinding(c: Candidate, file: string, line: number, title: string, by: string): boolean {
+  if (c.file !== file || Math.abs(c.line - line) > 3 || c.lenses.every((l) => l === by)) return false;
+  if (c.line === line) return true;
+  const a = words(c.title), b = words(title);
+  const shared = [...a].filter((w) => b.has(w)).length;
+  return shared / Math.max(1, Math.min(a.size, b.size)) >= 0.5;
+}
+
 const reviewerTitle = (r: Reviewer) => (r.lens.key === 'all' && r.id.match(/:(\d)$/) ? `General review · part ${r.id.slice(-1)}` : r.lens.title);
 
 export async function reviewPR(
@@ -295,7 +307,7 @@ Give a verdict for every id: ${batch.map((c) => c.id).join(', ')}.`, isVerdicts)
             emit({ type: 'precheck-drop', finding: f, lens: by, reason: loc.reason });
             continue;
           }
-          const dup = candidates.find((c) => c.file === loc.file && Math.abs(c.line - Number(f.line)) <= 3);
+          const dup = candidates.find((c) => sameFinding(c, loc.file, Number(f.line), f.title, by));
           if (dup) {
             if (!dup.lenses.includes(by)) dup.lenses.push(by);
             continue;

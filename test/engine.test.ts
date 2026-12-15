@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { findJson } from '../src/agents.ts';
 import { cleanDiff } from '../src/worktree.ts';
 import { SECRET_FILE } from '../src/config.ts';
-import { planReviewers, changedNames, isAuto, mergeDuplicates } from '../src/review.ts';
+import { planReviewers, changedNames, isAuto, mergeDuplicates, sameFinding } from '../src/review.ts';
 import { splitWork, learnRate } from '../src/sizing.ts';
 import { clean, commentableLines, planPost } from '../src/post.ts';
 
@@ -194,4 +194,16 @@ test('planPost: if the PR moved on, everything goes in the summary; ids pick fin
   assert.deepEqual(p.inBody, [1]);
   assert.match(p.body, /1 confirmed bug\./);
   assert.ok(p.note);
+});
+
+const CAND: any = { id: 1, file: 'o.js', line: 11, title: 'Loop runs one past the end of items', lenses: ['Part 1'] };
+test('sameFinding: one reviewer\'s neighbouring findings stay separate', () => {
+  assert.equal(sameFinding(CAND, 'o.js', 12, 'Missing await on stock lookup', 'Part 1'), false);
+  assert.equal(sameFinding(CAND, 'o.js', 11, 'Loop runs one past the end of items', 'Part 1'), false);
+});
+test('sameFinding: another reviewer\'s report merges only when it is clearly the same', () => {
+  assert.equal(sameFinding(CAND, 'o.js', 11, 'anything at the same line', 'Part 2'), true);
+  assert.equal(sameFinding(CAND, 'o.js', 12, 'The loop runs past the end of the items array', 'Part 2'), true);
+  assert.equal(sameFinding(CAND, 'o.js', 13, 'Out-of-stock check is inverted', 'Part 2'), false);
+  assert.equal(sameFinding(CAND, 'p.js', 11, 'Loop runs one past the end of items', 'Part 2'), false);
 });
