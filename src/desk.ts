@@ -30,6 +30,7 @@ export async function startDesk(signal: AbortSignal): Promise<{ base: string; pa
     env: {
       ...process.env,
       OPENCODE_CONFIG: CONFIG,
+      REVIEW_DESK_MCP: join(import.meta.dirname, 'mcp.ts'), // the config's MCP command reads this, so no machine path is stored
       OPENCODE_SERVER_PASSWORD: password,
       // Keep the user's personal AGENTS.md / CLAUDE.md out of the app's agent.
       OPENCODE_DISABLE_PROJECT_CONFIG: '1',
