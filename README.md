@@ -37,3 +37,16 @@ Needs Node 23.6+ (runs the TypeScript directly), a signed-in `gh`, and OpenCode 
 - `src/agents.ts` runs `opencode run --format json` agents, parses their events and JSON, deletes sessions
 - `src/review.ts` the review pipeline, its live events, and the report
 - `src/cli.ts` the command line
+## Mac app (Phase 3)
+
+`desktop/` is a Tauri 2 window around the app. It starts `node src/cli.ts app` (the gateway in `src/gateway.ts`: the built page on http://127.0.0.1:5174, plus guarded forwarding to the review service and chat server), then loads it. Links to other sites open in the default browser.
+
+Build and install:
+
+```sh
+cd app && npx vite build          # the page the app shows
+cd ../desktop && npx tauri build  # → target/release/bundle/macos/Review Desk.app
+ditto "target/release/bundle/macos/Review Desk.app" "/Applications/Review Desk.app"
+```
+
+After changing the front end, `npx vite build` is enough: the app loads the page from `app/dist` each time it opens. Rebuild the app only after changing `desktop/`. The app runs the code from this folder, so keep it where it is.

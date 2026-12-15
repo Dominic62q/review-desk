@@ -17,7 +17,8 @@ function usage(): never {
       --reviewers N   --focus callers,edge,money,data,security   --custom "text"
       --models a,b    --verifier model
   node src/cli.ts serve                      run the review service for the app and the chat
-  node src/cli.ts desk                       run the chat server + bridge (starts the review service too)`);
+  node src/cli.ts desk                       run the chat server + bridge (starts the review service too)
+  node src/cli.ts app                        run the Mac app's page on http://127.0.0.1:5174 (starts everything else)`);
   process.exit(1);
 }
 
@@ -52,7 +53,7 @@ function print(e: ReviewEvent) {
 }
 
 let stopping = false;
-if (cmd !== 'serve' && cmd !== 'desk') process.on('SIGINT', async () => {
+if (cmd !== 'serve' && cmd !== 'desk' && cmd !== 'app') process.on('SIGINT', async () => {
   if (stopping) process.exit(130);
   stopping = true;
   console.error('\nStopping: deleting agent sessions…');
@@ -103,6 +104,16 @@ if (cmd === 'repos') {
   };
   process.once('SIGINT', quit);
   process.once('SIGTERM', quit);
+} else if (cmd === 'app') {
+  // The Mac app's backend: the page plus a guarded way through to the services.
+  const { startGateway, APP_PORT } = await import('./gateway.ts');
+  try {
+    await startGateway();
+    console.error(`Review Desk on http://127.0.0.1:${APP_PORT}`);
+  } catch (e: any) {
+    if (e?.code === 'EADDRINUSE') process.exit(0); // already running
+    throw e;
+  }
 } else if (cmd === 'serve') {
   const { serve } = await import('./server.ts');
   await serve();

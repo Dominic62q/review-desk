@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Review Desk</title>
+<style>
+  :root{color-scheme:light dark;--bg:#f3f3f6;--text:#1d1d22;--mut:#7c7c86;--line:#dcdce2;--accent:#5b6cf0}
+  @media (prefers-color-scheme:dark){:root{--bg:#0e0e10;--text:#ededf0;--mut:#8b8b94;--line:#26262c;--accent:#8d9cff}}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;-webkit-user-select:none;user-select:none}
+  .drag{position:fixed;inset:0 0 auto 0;height:46px}
+  main{height:100%;display:grid;place-items:center}
+  .box{display:flex;flex-direction:column;align-items:center;gap:14px}
+  img{width:72px;height:72px}
+  .bar{width:120px;height:3px;border-radius:3px;background:var(--line);overflow:hidden}
+  .bar i{display:block;width:40%;height:100%;border-radius:3px;background:var(--accent);animation:slide 1.2s cubic-bezier(.65,0,.35,1) infinite}
+  @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+  p{margin:0;color:var(--mut)}
+  .fail{display:none;max-width:360px;text-align:center;line-height:1.5}
+  code{font:12px "SF Mono",ui-monospace,monospace;color:var(--text)}
+  [data-state=failed] .bar,[data-state=failed] .wait{display:none}
+  [data-state=failed] .fail{display:block}
+  @media (prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
+</style>
+</head>
+<body>
+<div class="drag" data-tauri-drag-region></div>
+<main><div class="box">
+  <img src="icon.png" alt="" />
+  <div class="bar"><i></i></div>
+  <p class="wait">Starting Review Desk…</p>
+  <p class="fail">Review Desk couldn't start its local server. Check <code>~/.review-desk/app.log</code>, or run <code>node src/cli.ts app</code> in the project folder.</p>
+</div></main>
+</body>
+</html>

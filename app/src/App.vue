@@ -50,13 +50,13 @@ const hasCurrent = computed(() => mounted.value.some((m) => m.key === currentKey
 
 <template>
   <div class="window">
-    <header class="bar">
-      <div class="ttl">Review Desk</div>
+    <header class="bar" data-tauri-drag-region>
+      <div class="ttl" data-tauri-drag-region>Review Desk</div>
       <div class="seg scr">
         <button type="button" :class="{ on: state.screen === 'prs' }" @click="setScreen('prs')">Pull requests</button>
         <button type="button" :class="{ on: state.screen === 'chat' }" @click="setScreen('chat')">Chat<i class="ldot" :class="{ on: chatNeeds }" /></button>
       </div>
-      <div class="sp" />
+      <div class="sp" data-tauri-drag-region />
       <label v-show="state.screen === 'prs'" class="search"><Icon name="search" /><input v-model="state.query" placeholder="Search PRs, branches, people" /></label>
       <div class="seg theme" role="radiogroup" aria-label="Theme">
         <button v-for="[t, icon, label] in THEMES" :key="t" type="button" role="radio" :aria-checked="theme === t" :class="{ on: theme === t }" :title="label" @click="theme = t"><Icon :name="icon" /></button>
