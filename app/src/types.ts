@@ -6,9 +6,10 @@ export type ReviewRow = {
   id: string; repo: string; pr: number; status: Status; options: ReviewOptions;
   created: number; started: number | null; finished: number | null; error: string | null;
   confirmed: number | null; dropped: number | null; reportPath: string | null;
+  headOid?: string | null; // the commit the review checked
 };
 export type PRSummary = {
-  number: number; title: string; author: { login: string }; headRefName: string; baseRefName: string;
+  number: number; title: string; author: { login: string }; headRefName: string; headRefOid?: string; baseRefName: string;
   additions: number; deletions: number; changedFiles: number; isCrossRepository: boolean; state: string;
   createdAt?: string; updatedAt?: string; isDraft?: boolean; reviewRequests?: { login?: string; name?: string }[];
 };

@@ -5,7 +5,7 @@ import RunTree from './RunTree.vue';
 import StartPanel from './StartPanel.vue';
 import { api } from '../api';
 import { isFinal, markdownFor, openRun, type Run } from '../run';
-import { bestReview, reviewsFor, state, upsertReview } from '../store';
+import { bestReview, isOutdated, reviewsFor, state, upsertReview } from '../store';
 import { ago, clock, colorFor, fmtT, initials } from '../format';
 import { say, useNow } from '../ui';
 import type { PRSummary, ReviewOptions, ReviewRow } from '../types';
@@ -26,6 +26,11 @@ watch(
 const run = shallowRef<Run | null>(null);
 watch(runId, (id) => (run.value = id ? openRun(id) : null), { immediate: true });
 const showStart = computed(() => newReview.value || !run.value);
+// The review on screen checked older code than the PR has now.
+const stale = computed(() => {
+  const r = reviews.value.find((x) => x.id === runId.value);
+  return !showStart.value && !!r && isOutdated(props.pr, r);
+});
 const scroller = ref<HTMLElement | null>(null);
 
 const running = computed(() => !!run.value && !isFinal(run.value.status));
@@ -112,6 +117,10 @@ const url = computed(() => `https://github.com/${props.repo}/pull/${props.pr.num
           <i :class="tone(r)" />{{ label(r) }} · {{ ago(r.created) === 'just now' ? 'just now' : clock(r.created) }}
         </button>
         <button type="button" :class="{ on: newReview }" @click="newReview = true"><Icon name="plus" />New review</button>
+      </div>
+      <div v-if="stale" class="stale">
+        <i class="stale-ic"><Icon name="refresh" /></i><span class="stale-t">New commits were pushed after this review, so it may not match the code now.</span>
+        <button class="btn" type="button" @click="newReview = true">Review the new commits</button>
       </div>
     </div>
     <div v-if="!showStart" class="stages">

@@ -124,6 +124,12 @@ a{color:inherit;text-decoration:none}
 .st[data-tone="run"]{background:rgba(141,156,255,.14);color:var(--blue)}
 .st[data-tone="bugs"]{background:rgba(240,179,74,.14);color:var(--amber)}
 .st[data-tone="clean"]{background:rgba(70,212,132,.13);color:var(--green)}
+.st[data-tone="old"]{background:rgba(240,179,74,.1);color:var(--amber)}
+.stale{display:flex;align-items:center;gap:10px;margin-top:12px;padding:9px 10px 9px 12px;border-radius:9px;background:rgba(240,179,74,.08);border:1px solid rgba(240,179,74,.22);color:var(--text);font-size:12.5px}
+.stale-ic{display:grid;place-items:center;flex:none;color:var(--amber)}
+.stale-ic svg{width:14px;height:14px}
+.stale-t{flex:1;min-width:0}
+.stale .btn{flex:none}
 .st[data-tone="bad"]{background:rgba(255,107,107,.12);color:var(--red)}
 .chipswap-enter-active{transition:opacity .3s var(--ease),transform .3s var(--ease)}
 .chipswap-leave-active{transition:opacity .18s var(--ease),transform .18s var(--ease)}

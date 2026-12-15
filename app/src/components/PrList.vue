@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import Icon from './Icon.vue';
 import StatusChip from './StatusChip.vue';
-import { latestByPR, loadPRs, state, visiblePRs } from '../store';
+import { isOutdated, latestByPR, loadPRs, state, visiblePRs } from '../store';
 import { colorFor, initials } from '../format';
 
 const setState = (s: 'open' | 'all') => {
@@ -35,7 +35,7 @@ const VIEW_NAMES = { need: 'needing review', running: 'being reviewed', done: 'r
           <span v-if="p.isCrossRepository" class="tag fork">fork</span>
           <span v-if="p.state !== 'OPEN'" class="tag">{{ p.state.toLowerCase() }}</span>
           <span class="diff"><span class="a">+{{ p.additions }}</span><span class="d">−{{ p.deletions }}</span></span>
-          <StatusChip :review="latestByPR.get(p.number)" />
+          <StatusChip :review="latestByPR.get(p.number)" :outdated="isOutdated(p)" />
         </div>
       </button>
     </div>

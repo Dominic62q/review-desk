@@ -10,7 +10,7 @@ export type ReviewRow = {
   id: string; repo: string; pr: number; status: Status; options: ReviewOptions;
   created: number; started: number | null; finished: number | null; error: string | null;
   confirmed: number | null; dropped: number | null; reportPath: string | null;
-  chatSession: string | null; notified: boolean;
+  chatSession: string | null; notified: boolean; headOid: string | null;
 };
 export type Envelope = { reviewId: string; seq: number; ts: number; event: ReviewEvent | { type: 'status'; review: ReviewRow } };
 
@@ -28,7 +28,7 @@ const toRow = (r: any): ReviewRow => ({
   id: r.id, repo: r.repo, pr: r.pr, status: r.status, options: JSON.parse(r.options),
   created: r.created, started: r.started, finished: r.finished, error: r.error,
   confirmed: r.confirmed, dropped: r.dropped, reportPath: r.report_path,
-  chatSession: r.chat_session ?? null, notified: !!r.notified,
+  chatSession: r.chat_session ?? null, notified: !!r.notified, headOid: r.head_oid ?? null,
 });
 
 export const getReview = (id: string): ReviewRow | null => {
@@ -117,6 +117,7 @@ async function run(id: string) {
   publishStatus(id);
   const emit = (e: ReviewEvent) => {
     if (e.type === 'session') db.prepare('INSERT OR IGNORE INTO sessions (session_id, review_id) VALUES (?, ?)').run(e.sessionID, id);
+    if (e.type === 'head') db.prepare('UPDATE reviews SET head_oid = ? WHERE id = ?').run(e.oid, id);
     if (e.type === 'worktree') db.prepare('INSERT OR IGNORE INTO worktrees (dir, review_id, repo) VALUES (?, ?, ?)').run(e.dir, id, row.repo);
     publish(id, e);
   };

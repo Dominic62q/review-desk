@@ -20,11 +20,14 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `);
 
 // Columns added after the first version.
-for (const col of ['chat_session TEXT', 'notified INTEGER NOT NULL DEFAULT 0']) {
+for (const col of ['chat_session TEXT', 'notified INTEGER NOT NULL DEFAULT 0', 'head_oid TEXT']) {
   try {
     db.exec(`ALTER TABLE reviews ADD COLUMN ${col}`);
   } catch {}
 }
+
+// Reviews made before head_oid existed: take the commit from their report.
+db.exec("UPDATE reviews SET head_oid = json_extract(report, '$.pr.headRefOid') WHERE head_oid IS NULL AND report IS NOT NULL");
 
 export function getSetting<T>(key: string, fallback: T): T {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;

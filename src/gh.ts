@@ -27,7 +27,7 @@ async function ghJson<T>(args: string[]): Promise<T> {
 const VIEW_FIELDS =
   'number,title,body,url,state,author,headRefName,baseRefName,headRefOid,isCrossRepository,headRepositoryOwner,additions,deletions,changedFiles,files';
 const LIST_FIELDS =
-  'number,title,state,author,headRefName,baseRefName,isCrossRepository,headRepositoryOwner,additions,deletions,changedFiles,reviewRequests';
+  'number,title,state,author,headRefName,baseRefName,headRefOid,isCrossRepository,headRepositoryOwner,additions,deletions,changedFiles,reviewRequests';
 
 export const me = async (): Promise<string> => (await run('gh', ['api', 'user', '-q', '.login'])).trim();
 

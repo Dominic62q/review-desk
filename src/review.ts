@@ -55,6 +55,7 @@ export type ReviewEvent =
   | { type: 'agent'; id: string; role: string; title: string; model: string; state: 'start' | 'done' | 'failed'; note?: string }
   | { type: 'session'; sessionID: string }
   | { type: 'worktree'; dir: string }
+  | { type: 'head'; oid: string } // the commit being reviewed
   | { type: 'step'; agent: string; tool: string; detail: string }
   | { type: 'tokens'; agent: string; n: number }
   | { type: 'candidate'; candidate: Candidate }
@@ -189,6 +190,7 @@ export async function reviewPR(
     emit({ type: 'plan', reviewers: reviewers.map((r) => ({ id: r.id, title: r.lens.title, model: r.model })), verifierModel });
     emit({ type: 'stage', stage: 'read', state: 'run' });
     const [pr, rawDiff, login] = await Promise.all([viewPR(repo, n), diffPR(repo, n), me()]);
+    emit({ type: 'head', oid: pr.headRefOid });
     checkStop();
     co = await checkoutPR(repo, n, pr.baseRefName, pr.headRefOid, (dir) => emit({ type: 'worktree', dir }));
     checkStop();

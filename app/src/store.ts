@@ -37,8 +37,13 @@ export const latestByPR = computed(() => {
 export const reviewsFor = (n: number) => state.reviews.filter((r) => r.pr === n);
 
 const isMine = (p: PRSummary) => p.author.login.toLowerCase() === state.me.toLowerCase();
+// A finished review whose PR has had new commits pushed since.
+export function isOutdated(p: PRSummary, r = latestByPR.value.get(p.number)) {
+  return !!r && r.status === 'done' && !!r.headOid && !!p.headRefOid && p.state === 'OPEN' && r.headOid !== p.headRefOid;
+}
 export function prBucket(p: PRSummary): View {
   const r = latestByPR.value.get(p.number);
+  if (isOutdated(p, r)) return isMine(p) ? 'done' : 'need';
   if (r && (r.status === 'running' || r.status === 'queued')) return 'running';
   if (r && r.status === 'done') return 'done';
   return p.state === 'OPEN' && !isMine(p) ? 'need' : '';
