@@ -46,6 +46,7 @@ async function body(req: IncomingMessage): Promise<any> {
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
 }
 
+let repoCache: { at: number; list: string[] } | null = null;
 let modelCache: { at: number; list: string[] } | null = null;
 async function allModels(): Promise<string[]> {
   if (modelCache && Date.now() - modelCache.at < 5 * 60_000) return modelCache.list;
@@ -99,7 +100,10 @@ async function route(req: IncomingMessage, res: ServerResponse) {
 
   if (req.method === 'GET' && p === '/api/health') return send(res, 200, { ok: true });
   if (req.method === 'GET' && p === '/api/me') return send(res, 200, { login: await me() });
-  if (req.method === 'GET' && p === '/api/repos') return send(res, 200, await listRepos());
+  if (req.method === 'GET' && p === '/api/repos') {
+    if (!repoCache || Date.now() - repoCache.at > 5 * 60_000 || q('fresh')) repoCache = { at: Date.now(), list: await listRepos() };
+    return send(res, 200, repoCache.list);
+  }
   if (req.method === 'GET' && p === '/api/prs') return send(res, 200, await listPRs(q('repo')!, q('state') === 'all' ? 'all' : 'open'));
   if (req.method === 'GET' && p === '/api/pr') return send(res, 200, await viewPR(q('repo')!, Number(q('n'))));
   if (req.method === 'GET' && p === '/api/pr/diff') return send(res, 200, { diff: await diffPR(q('repo')!, Number(q('n'))) });

@@ -39,11 +39,9 @@ export const listPRs = (repo: string, state: 'open' | 'all' = 'open') =>
 export const diffPR = (repo: string, n: number) => run('gh', ['pr', 'diff', String(n), '-R', repo]);
 
 // Repos you own plus repos in your organisations.
+// Every repo the user can reach: their own, their organisations', and ones they collaborate on.
+// Most recently pushed first.
 export async function listRepos(): Promise<string[]> {
-  const mine = await ghJson<{ nameWithOwner: string }[]>(['repo', 'list', '--limit', '100', '--json', 'nameWithOwner']);
-  const orgs = (await run('gh', ['api', 'user/orgs', '-q', '.[].login'])).split('\n').filter(Boolean);
-  const theirs = await Promise.all(
-    orgs.map((o) => ghJson<{ nameWithOwner: string }[]>(['repo', 'list', o, '--limit', '100', '--json', 'nameWithOwner']).catch(() => [])),
-  );
-  return [...mine, ...theirs.flat()].map((r) => r.nameWithOwner);
+  const out = await run('gh', ['api', '--paginate', 'user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member', '-q', '.[] | select(.archived | not) | .full_name']);
+  return [...new Set(out.split('\n').map((x) => x.trim()).filter(Boolean))];
 }
