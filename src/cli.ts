@@ -16,7 +16,8 @@ function usage(): never {
   node src/cli.ts review <owner/repo> <pr>   run a full review and print the report
       --reviewers N   --focus callers,edge,money,data,security   --custom "text"
       --models a,b    --verifier model
-  node src/cli.ts serve                      run the review service for the app and the chat`);
+  node src/cli.ts serve                      run the review service for the app and the chat
+  node src/cli.ts desk                       run the chat server + bridge (starts the review service too)`);
   process.exit(1);
 }
 
@@ -51,7 +52,7 @@ function print(e: ReviewEvent) {
 }
 
 let stopping = false;
-if (cmd !== 'serve') process.on('SIGINT', async () => {
+if (cmd !== 'serve' && cmd !== 'desk') process.on('SIGINT', async () => {
   if (stopping) process.exit(130);
   stopping = true;
   console.error('\nStopping: deleting agent sessions…');
@@ -90,6 +91,18 @@ if (cmd === 'repos') {
   const { path } = await reviewPR(repo, n, options, print);
   console.log('\n' + (await readFile(path, 'utf8')));
   console.log(dim(`Saved: ${path}`));
+} else if (cmd === 'desk') {
+  const { startDesk } = await import('./desk.ts');
+  const ctrl = new AbortController();
+  const { base, password } = await startDesk(ctrl.signal);
+  console.error(`Chat server on ${base} (user opencode, password in ~/.review-desk/opencode-password). Ctrl+C to stop.`);
+  void password;
+  const quit = () => {
+    ctrl.abort();
+    setTimeout(() => process.exit(0), 1500);
+  };
+  process.once('SIGINT', quit);
+  process.once('SIGTERM', quit);
 } else if (cmd === 'serve') {
   const { serve } = await import('./server.ts');
   await serve();

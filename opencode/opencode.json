@@ -66,11 +66,6 @@
           "effect": "allow"
         },
         {
-          "action": "edit",
-          "resource": "*",
-          "effect": "ask"
-        },
-        {
           "action": "shell",
           "resource": "*",
           "effect": "ask"
@@ -121,6 +116,31 @@
           "effect": "ask"
         },
         {
+          "action": "edit",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "external_directory",
+          "resource": "~/.review-desk/fixes/*",
+          "effect": "allow"
+        },
+        {
+          "action": "edit",
+          "resource": "~/.review-desk/fixes/*",
+          "effect": "ask"
+        },
+        {
+          "action": "edit",
+          "resource": "~/.review-desk/fixes/*.env",
+          "effect": "deny"
+        },
+        {
+          "action": "edit",
+          "resource": "~/.review-desk/fixes/*.env.*",
+          "effect": "deny"
+        },
+        {
           "action": "review-desk_*",
           "resource": "*",
           "effect": "allow"
@@ -147,6 +167,16 @@
         },
         {
           "action": "execute",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "skill",
+          "resource": "*",
+          "effect": "deny"
+        },
+        {
+          "action": "awwwards_*",
           "resource": "*",
           "effect": "deny"
         }

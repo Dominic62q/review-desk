@@ -3,6 +3,7 @@
 import { LENSES } from './config.ts';
 import { api } from './client.ts';
 import { cleanDiff } from './worktree.ts';
+import { listFixes, startFix } from './fixes.ts';
 import { planReviewers, type ReviewOptions } from './review.ts';
 import type { ReviewRow } from './service.ts';
 
@@ -154,6 +155,32 @@ Tell the user the review started and roughly how long it takes. Do not call revi
       if (pr) qs.set('pr', String(pr));
       const list = await api<ReviewRow[]>('GET', `/api/reviews?${qs}`);
       return list.length ? list.slice(0, 30).map(reviewLine).join('\n') : 'No reviews yet.';
+    },
+  },
+  {
+    name: 'start_fix',
+    description: 'Before changing any code, call this. It creates a new branch (fix/<name>) in its own folder under ~/.review-desk/fixes, so the user\'s open working copy is never touched. Make every edit inside the returned folder, run commands there, and tell the user the branch and folder. Edits anywhere else are blocked.',
+    inputSchema: {
+      type: 'object',
+      required: ['repo_dir', 'name'],
+      properties: {
+        repo_dir: { type: 'string', description: 'Path to the local git repo (or any folder inside it).' },
+        name: { type: 'string', description: 'Short name for the fix, e.g. "null-stock". Becomes the branch fix/<name>.' },
+        base: { type: 'string', description: 'Branch or commit to start from. Default: what the repo has checked out now.' },
+      },
+    },
+    run: async ({ repo_dir, name, base }) => {
+      const f = await startFix(repo_dir, name, base);
+      return `Created branch ${f.branch} from ${f.base} of ${f.repo}.\nWork in: ${f.dir}\nThe user's working copy at ${f.repo} is unchanged.`;
+    },
+  },
+  {
+    name: 'list_fixes',
+    description: 'Fix branches made earlier, with their folders.',
+    inputSchema: { type: 'object', properties: {} },
+    run: async () => {
+      const list = await listFixes();
+      return list.length ? list.map((f) => `${f.branch}  ${f.dir}  (repo ${f.repo})`).join('\n') : 'No fix branches yet.';
     },
   },
   {

@@ -6,6 +6,7 @@ import { HOME, PORT } from './config.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ReviewRow } from './service.ts';
+import { Watchdog } from './watchdog.ts';
 
 export type OpenCode = { base: string; auth: string };
 
@@ -92,8 +93,29 @@ export async function startBridge(oc: OpenCode, signal: AbortSignal): Promise<vo
     if (env?.event?.type === 'status') await deliver(env.event.review as ReviewRow);
   }, signal);
 
+  // Retry chat turns whose model call went silent.
+  const dog = new Watchdog();
+  const tick = setInterval(async () => {
+    const { retry, giveUp } = dog.check();
+    for (const id of retry) {
+      log('turn stalled, retrying', id);
+      await fetch(`${oc.base}/api/session/${id}/interrupt`, { method: 'POST', headers: ocHeaders }).catch(() => {});
+      await fetch(`${oc.base}/api/session/${id}/synthetic`, {
+        method: 'POST',
+        headers: ocHeaders,
+        body: JSON.stringify({ text: '[Review Desk] The model stopped responding for 2 minutes, so the last step was cut off and is being retried. Carry on with the user\'s request from where you were.', description: 'Retrying a stalled step' }),
+      }).catch(() => {});
+    }
+    for (const id of giveUp) {
+      log('turn stalled again, stopping', id);
+      await fetch(`${oc.base}/api/session/${id}/interrupt`, { method: 'POST', headers: ocHeaders }).catch(() => {});
+    }
+  }, 15_000);
+  signal.addEventListener('abort', () => clearInterval(tick), { once: true });
+
   // OpenCode: spot start_review results and link the review to the session.
   void follow(`${oc.base}/api/event`, ocHeaders, async (e) => {
+    dog.see(e);
     if (e?.type !== 'session.tool.success') return;
     const d = e.data ?? {};
     const text = (d.content ?? []).map((c: any) => c?.text ?? '').join('\n');
