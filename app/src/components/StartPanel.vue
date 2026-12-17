@@ -22,6 +22,7 @@ watch(
     if (!models.value.length && p.length) models.value = [pickReviewer(p)];
     if (!p.includes(verifier.value)) verifier.value = pickVerifier(p);
   },
+  { deep: true },
 );
 
 const naturalCount = computed(() => Math.max(1, focuses.value.length + (custom.value.trim() ? 1 : 0)));
@@ -50,7 +51,12 @@ const sizingNote = computed(() =>
 
 function start() {
   const all = focuses.value.length === state.focuses.length;
-  const o: ReviewOptions = { models: models.value, verifierModel: verifier.value };
+  const activeModels = models.value.filter((m) => state.pinned.includes(m));
+  const activeVerifier = state.pinned.includes(verifier.value) ? verifier.value : pickVerifier(state.pinned);
+  const o: ReviewOptions = {
+    models: activeModels.length ? activeModels : [pickReviewer(state.pinned)].filter(Boolean),
+    verifierModel: activeVerifier,
+  };
   if (!all || custom.value.trim()) o.focuses = focuses.value;
   if (custom.value.trim()) o.customFocus = custom.value.trim();
   if (count.value != null) o.reviewers = count.value;

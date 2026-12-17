@@ -81,11 +81,28 @@ export async function loadBasics() {
   // Start on the saved project, or the one reviewed most recently, without waiting for the
   // full project list (gh is slow to list every organisation).
   if (!state.repo) state.repo = (await api<ReviewRow[]>('/reviews').catch(() => []))[0]?.repo ?? '';
-  const repos = api<string[]>('/repos').finally(() => (state.reposLoading = false));
+  const repos = loadRepos();
   if (state.repo) void selectRepo(state.repo);
-  state.repos = await repos.catch(() => [] as string[]);
-  if (state.repos.length && (!state.repo || !state.repos.includes(state.repo))) await selectRepo(state.recent.find((r) => state.repos.includes(r)) ?? state.repos[0]);
-  void loadOpenCounts();
+  await repos;
+}
+
+let reposToken = 0;
+export async function loadRepos(fresh = false) {
+  const t = ++reposToken;
+  state.reposLoading = true;
+  try {
+    const list = await api<string[]>(fresh ? '/repos?fresh=1' : '/repos');
+    if (t !== reposToken) return;
+    state.repos = list;
+    if (state.repos.length && (!state.repo || !state.repos.includes(state.repo))) {
+      await selectRepo(state.recent.find((r) => state.repos.includes(r)) ?? state.repos[0]);
+    }
+    void loadOpenCounts();
+  } catch {
+    // Keep existing repos on transient failure.
+  } finally {
+    if (t === reposToken) state.reposLoading = false;
+  }
 }
 
 let prsToken = 0;

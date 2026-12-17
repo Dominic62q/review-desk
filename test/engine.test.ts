@@ -34,11 +34,11 @@ test('cleanDiff drops secret files and caps size', () => {
   assert.ok(text.includes('+ok'));
   assert.equal(cleanDiff('x'.repeat(50), 10).truncated, true);
 });
-test('planReviewers: defaults to five focuses on Muse Ember', () => {
+test('planReviewers: defaults to five focuses on GPT 6.1 Terra', () => {
   const r = planReviewers();
   assert.equal(r.length, 5);
   assert.deepEqual(r.map((x) => x.lens.key), ['callers', 'edge', 'money', 'data', 'security']);
-  assert.ok(r.every((x) => x.model === 'opencode-go/muse-ember-1.1-free'));
+  assert.ok(r.every((x) => x.model === 'openai/gpt-6.1-terra'));
 });
 
 test('planReviewers: 3 reviewers takes the top three focuses, models rotate', () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_PINNED, MAX_PARALLEL_REVIEWS } from './config.ts';
+import { DEFAULT_PINNED, MAX_PARALLEL_REVIEWS, MODELS } from './config.ts';
 import { deleteSession } from './agents.ts';
 import { db, getSetting, setSetting } from './db.ts';
 import { planReviewers, reviewPR, StopError, type Report, type ReviewEvent, type ReviewOptions } from './review.ts';
@@ -85,12 +85,19 @@ export function startReview(repo: string, pr: number, options: ReviewOptions = {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Repo must look like owner/name.');
   if (!Number.isInteger(pr) || pr <= 0) throw new Error('PR must be a positive number.');
   const pinned = pinnedModels();
-  for (const m of [...(options.models ?? []), ...(options.verifierModel ? [options.verifierModel] : [])]) {
+  const normalized: ReviewOptions = { ...options };
+  if (!normalized.models?.length) {
+    normalized.models = [pinned.includes(MODELS.reviewer) ? MODELS.reviewer : pinned[0]];
+  }
+  if (!normalized.verifierModel || (normalized.verifierModel === MODELS.verifier && !pinned.includes(MODELS.verifier))) {
+    normalized.verifierModel = pinned.includes(MODELS.verifier) ? MODELS.verifier : pinned[pinned.length - 1];
+  }
+  for (const m of [...(normalized.models ?? []), ...(normalized.verifierModel ? [normalized.verifierModel] : [])]) {
     if (!pinned.includes(m)) throw new Error(`Model ${m} is not pinned. Pinned: ${pinned.join(', ')}.`);
   }
-  planReviewers(options); // throws on bad focuses
+  planReviewers(normalized); // throws on bad focuses
   const id = 'rv_' + randomUUID().replace(/-/g, '').slice(0, 12);
-  db.prepare('INSERT INTO reviews (id, repo, pr, status, options, created) VALUES (?, ?, ?, ?, ?, ?)').run(id, repo, pr, 'queued', JSON.stringify(options), Date.now());
+  db.prepare('INSERT INTO reviews (id, repo, pr, status, options, created) VALUES (?, ?, ?, ?, ?, ?)').run(id, repo, pr, 'queued', JSON.stringify(normalized), Date.now());
   queue.push(id);
   publishStatus(id);
   pump();

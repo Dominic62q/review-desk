@@ -7,9 +7,9 @@ export const REPOS_DIR = join(HOME, 'repos'); // one bare mirror per repo
 export const WORK_DIR = join(HOME, 'work'); // throwaway worktrees, one per review
 export const REPORTS_DIR = join(HOME, 'reports');
 
-// Reviewer: Muse Ember 1.1 (fast and found the known bug in the #139 bake-off). Verifier: Sonnet 5.5 on high effort.
+// Reviewer: GPT 6.1 Terra (OpenAI). Verifier: Claude Sonnet on high effort.
 export const MODELS = {
-  reviewer: 'opencode-go/muse-ember-1.1-free',
+  reviewer: 'openai/gpt-6.1-terra',
   verifier: 'claude-agent/sonnet#high',
 };
 

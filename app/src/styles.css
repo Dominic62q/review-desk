@@ -113,6 +113,8 @@ html.resizing,html.resizing *{cursor:col-resize!important;user-select:none!impor
 .sec:first-child{margin-top:2px}
 .sec button{margin-left:auto;color:var(--dim);font-weight:500;font-size:11px;transition:color .15s}
 .sec button:hover{color:var(--text)}
+.sec .refresh{width:22px;height:22px;border-radius:6px;margin:-4px -4px -4px auto}
+.sec .refresh svg{width:12px;height:12px}
 .si{display:flex;align-items:center;gap:10px;min-height:32px;padding:0 10px;border-radius:8px;color:var(--text-2);transition:background-color .15s;text-align:left;width:100%}
 .si:hover{background:var(--hover)}
 .si.on{background:var(--sel);color:var(--text)}
@@ -138,6 +140,10 @@ html.resizing,html.resizing *{cursor:col-resize!important;user-select:none!impor
 .mrow i{width:7px;height:7px;border-radius:50%;flex:none}
 .mrow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mrow em{margin-left:auto;font-style:normal;color:var(--dim);font-size:11px}
+.mrow .unpin{margin-left:auto;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:var(--dim);opacity:0;flex:none;transition:opacity .12s,color .12s,background-color .12s}
+.mrow:hover .unpin,.mrow .unpin:focus-visible{opacity:1}
+.mrow .unpin:hover{color:var(--text);background:var(--hover)}
+.mrow .unpin svg{width:11px;height:11px}
 
 /* model picker */
 .picker{position:absolute;left:8px;bottom:calc(100% + 6px);width:330px;max-height:440px;display:flex;flex-direction:column;background:var(--pop);border:1px solid var(--pop-line);border-radius:12px;box-shadow:var(--shadow-pop);transform-origin:bottom left;z-index:5}
