@@ -113,6 +113,8 @@ html.resizing,html.resizing *{cursor:col-resize!important;user-select:none!impor
 .sec:first-child{margin-top:2px}
 .sec button{margin-left:auto;color:var(--dim);font-weight:500;font-size:11px;transition:color .15s}
 .sec button:hover{color:var(--text)}
+.sec .refresh{width:22px;height:22px;border-radius:6px;margin:-4px -4px -4px auto}
+.sec .refresh svg{width:12px;height:12px}
 .si{display:flex;align-items:center;gap:10px;min-height:32px;padding:0 10px;border-radius:8px;color:var(--text-2);transition:background-color .15s;text-align:left;width:100%}
 .si:hover{background:var(--hover)}
 .si.on{background:var(--sel);color:var(--text)}
